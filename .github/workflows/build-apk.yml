@@ -24,10 +24,12 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
       - name: Generate Gradle wrapper
         run: |
-          gradle wrapper --gradle-version 8.9
+          gradle wrapper --gradle-version 8.9 2>&1 | tee build.log
           chmod +x gradlew
 
       - name: Decode release keystore
@@ -98,7 +100,7 @@ jobs:
             echo "### Build failed — last 80 lines"
             echo ""
             echo '```'
-            if [ -f build.log ]; then tail -n 80 build.log; else echo "build.log not found"; fi
+            if [ -f build.log ]; then tail -n 120 build.log; else echo "build.log not found"; ls -la; fi
             echo '```'
             echo ""
             echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

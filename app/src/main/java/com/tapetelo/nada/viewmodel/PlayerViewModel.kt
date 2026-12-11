@@ -133,10 +133,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .map { it.groupGenres() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val demoSongs: StateFlow<List<Song>> = _allSongs
-        .map { songs -> songs.filter { it.isDemo } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     fun songById(id: Long): Song? = _allSongs.value.firstOrNull { it.id == id }
 
     fun setSearchQuery(query: String) {
@@ -147,12 +143,49 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _sortMode.value = mode
     }
 
-    /** (Re)load the library from MediaStore + demo assets. */
+    /** (Re)load the library from MediaStore. */
     fun loadLibrary() {
         viewModelScope.launch {
             _isLoading.value = true
-            _allSongs.value = repository.loadSongs()
+            val songs = repository.loadSongs()
+            _allSongs.value = songs
             _isLoading.value = false
+            // Drop leftovers of the removed built-in tracks
+            // (negative ids) from favorites/playlists/history and
+            // from the play queue, so an update leaves no dangling
+            // references behind.
+            repository.cleanupLegacyReferences()
+            purgeStaleQueueItems(songs.map { it.id }.toSet())
+        }
+    }
+
+    /**
+     * Remove queue entries whose songs are no longer in the library
+     * (e.g. built-in tracks from an older version). Removing the current
+     * item advances playback; an emptied queue stops cleanly.
+     */
+    private fun purgeStaleQueueItems(validIds: Set<Long>) {
+        val player = controller ?: return
+        if (_queue.value.none { it.id !in validIds }) return
+        val wasPlaying = player.isPlaying
+        val indices = _queue.value.indices
+            .filter { _queue.value[it].id !in validIds }
+            .sortedDescending()
+        val newQueue = _queue.value.filter { it.id in validIds }
+        indices.forEach { player.removeMediaItem(it) }
+        _queue.value = newQueue
+        if (newQueue.isEmpty()) {
+            player.stop()
+            player.clearMediaItems()
+            _playbackState.value = _playbackState.value.copy(
+                isPlaying = false,
+                currentIndex = -1,
+                currentSongId = null,
+                positionMs = 0L,
+                durationMs = 0L
+            )
+        } else if (wasPlaying && !player.isPlaying) {
+            player.play()
         }
     }
 

@@ -86,10 +86,11 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.1:
-          - The launcher icon is back to the v1.2.0 design you liked — the cream double music note over the vinyl record on the warm amber-to-burnt-orange gradient — now rebuilt as a true adaptive icon with monochrome themed-icon support, so it fits every launcher shape and Android 13 themed icons.
-          - Real visualizer: the Now Playing bars now react to the actual music signal (the app analyzes the audio it is playing, so the bars follow the rhythm of each song, with peak-hold dots). The vinyl glow also breathes gently with the bass. No microphone permission is needed.
-          - Removed the built-in demo tracks: your library now shows only your own music. Any demo entries in favorites, playlists, or history are cleaned up automatically.
+          What's new in v1.3.2:
+          - Fixed the Equalizer sheet being cut off at the bottom: the sheet content now scrolls, so the Bass boost and Virtualizer controls are always reachable.
+          - Equalizer presets are back in a single row (scroll sideways to see them all), keeping the sheet compact.
+
+          From v1.3.1: the launcher icon is back to the v1.2.0 design (cream double music note over the vinyl record on the warm amber-to-burnt-orange gradient) as a true adaptive icon with monochrome themed-icon support; the visualizer reacts to the actual music signal and the vinyl glow breathes gently with the bass (no microphone permission needed); the built-in demo tracks were removed.
 
           From v1.3.0: status and navigation bars blend with the colors inside the app (edge-to-edge behind transparent bars, Now Playing cover gradient flows under both bars, bar icons adapt per screen); delete songs from the ⋮ menu with confirmation and the system consent dialog; vinyl glow with a fixed light reflection over the spinning grooves.
 

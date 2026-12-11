@@ -7,15 +7,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateBottomPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -42,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,14 +75,23 @@ private fun NadaSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        // Cap the sheet below the full screen height and make the content
+        // area scrollable, so tall content (e.g. the Equalizer) is never
+        // cut off at the bottom edge: the header stays fixed while the
+        // controls below scroll, and the last control can always be
+        // scrolled fully into view above the navigation bar.
+        val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
+        val navBarBottomPadding =
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .heightIn(max = maxSheetHeight)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -88,8 +105,15 @@ private fun NadaSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            content()
-            Spacer(Modifier.height(24.dp))
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+            ) {
+                content()
+                Spacer(Modifier.height(24.dp + navBarBottomPadding))
+            }
         }
     }
 }
@@ -114,7 +138,7 @@ fun QueueSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
-            LazyColumn(modifier = Modifier.height(420.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                 itemsIndexed(queue, key = { index, song -> "${song.id}-$index" }) { index, song ->
                     val isActive = index == playback.currentIndex
                     Row(
@@ -232,7 +256,7 @@ fun LyricsSheet(
                 }
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.height(420.dp),
+                    modifier = Modifier.heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     itemsIndexed(lyricLines, key = { index, line -> "${line.timeMs}-$index" }) { index, line ->
@@ -325,23 +349,30 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium
             )
             Spacer(Modifier.height(8.dp))
-            presetNames.chunked(3).forEach { rowPresets ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowPresets.forEach { name ->
-                        val index = presetNames.indexOf(name)
-                        FilterChip(
-                            selected = eqState.presetIndex == index,
-                            onClick = { AudioEffectsManager.usePreset(index) },
-                            label = { Text(name) }
-                        )
-                    }
+            // Presets in a single horizontally scrollable row (like v1.0.0),
+            // which keeps the sheet compact; the selected chip is scrolled
+            // into view automatically.
+            val presetListState = rememberLazyListState()
+            LaunchedEffect(eqState.presetIndex) {
+                val selected = eqState.presetIndex
+                if (selected in presetNames.indices) {
+                    presetListState.animateScrollToItem(selected)
                 }
-                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
+            LazyRow(
+                state = presetListState,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(presetNames, key = { index, name -> "$index-$name" }) { index, name ->
+                    FilterChip(
+                        selected = eqState.presetIndex == index,
+                        onClick = { AudioEffectsManager.usePreset(index) },
+                        label = { Text(name) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
 
         bands.forEach { band ->

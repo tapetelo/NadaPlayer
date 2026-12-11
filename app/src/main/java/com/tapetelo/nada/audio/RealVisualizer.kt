@@ -69,7 +69,11 @@ object VisualizerTap {
 
     val sink: TeeAudioProcessor.AudioBufferSink =
         object : TeeAudioProcessor.AudioBufferSink {
-            override fun onConfigure(sampleRateHz: Int, channelCount: Int, encoding: Int) {
+            /**
+             * Called when the processor is configured/flushed with the
+             * format of the input that follows (new song, seek, ...).
+             */
+            override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
                 this@VisualizerTap.sampleRateHz = sampleRateHz
                 this@VisualizerTap.channelCount = channelCount
                 this@VisualizerTap.encoding = encoding
@@ -82,13 +86,6 @@ object VisualizerTap {
 
             override fun handleBuffer(buffer: ByteBuffer) {
                 appendMonoSamples(buffer)
-            }
-
-            override fun flush() {
-                synchronized(lock) {
-                    ringWrite = 0
-                    totalWritten = 0L
-                }
             }
         }
 

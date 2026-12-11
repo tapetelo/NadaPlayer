@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Initial (pre-Compose) colors match the app's default Dark theme.
-         At runtime MainActivity overrides the status bar color,
-         navigation bar color, window background, and bar icon
-         appearance from the active Compose theme, so the bars follow
-         Dark / Light / System instead of staying dark. -->
+    <!-- Edge-to-edge: the status and navigation bars are transparent and
+         the app's own backgrounds (theme gradient, Now Playing cover
+         gradient, drawer surface) draw behind them, so the bars blend
+         with the colors on screen. Interactive content stays inside the
+         safe-drawing insets in Compose. The window background below is
+         only the pre-Compose splash color (the default Dark theme);
+         MainActivity updates it to the active theme at runtime, and
+         NadaApp adapts the bar icon appearance per screen. -->
     <style name="Theme.NadaPlayer" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#17100B</item>
-        <item name="android:statusBarColor">#17100B</item>
-        <item name="android:navigationBarColor">#17100B</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>

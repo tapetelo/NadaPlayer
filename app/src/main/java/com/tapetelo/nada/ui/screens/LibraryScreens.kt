@@ -86,6 +86,7 @@ fun HomeScreen(
     viewModel: PlayerViewModel,
     onSongClick: (Song, List<Song>) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -193,7 +194,8 @@ fun HomeScreen(
                 onClick = { onSongClick(song, demoSongs) },
                 onToggleFavorite = { viewModel.toggleFavorite(song.id) },
                 onPlayNext = { viewModel.playNext(song) },
-                onAddToPlaylist = { onAddToPlaylist(song) }
+                onAddToPlaylist = { onAddToPlaylist(song) },
+                                onDelete = { onDeleteSong(song) }
             )
         }
 
@@ -217,6 +219,7 @@ fun SongsScreen(
     viewModel: PlayerViewModel,
     onSongClick: (Song, List<Song>) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -268,7 +271,8 @@ fun SongsScreen(
                         onClick = { onSongClick(song, songs) },
                         onToggleFavorite = { viewModel.toggleFavorite(song.id) },
                         onPlayNext = { viewModel.playNext(song) },
-                        onAddToPlaylist = { onAddToPlaylist(song) }
+                        onAddToPlaylist = { onAddToPlaylist(song) },
+                                onDelete = { onDeleteSong(song) }
                     )
                 }
             }
@@ -736,6 +740,7 @@ fun FavoritesScreen(
     viewModel: PlayerViewModel,
     onSongClick: (Song, List<Song>) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -797,7 +802,8 @@ fun FavoritesScreen(
                         onClick = { onSongClick(song, favoriteSongs) },
                         onToggleFavorite = { viewModel.toggleFavorite(song.id) },
                         onPlayNext = { viewModel.playNext(song) },
-                        onAddToPlaylist = { onAddToPlaylist(song) }
+                        onAddToPlaylist = { onAddToPlaylist(song) },
+                                onDelete = { onDeleteSong(song) }
                     )
                 }
             }
@@ -818,6 +824,7 @@ fun SongListDetailScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
     onRemoveFromPlaylist: ((Song) -> Unit)? = null,
     onRenamePlaylist: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -934,7 +941,8 @@ fun SongListDetailScreen(
                                 onClick = { viewModel.playSong(song, songs) },
                                 onToggleFavorite = { viewModel.toggleFavorite(song.id) },
                                 onPlayNext = { viewModel.playNext(song) },
-                                onAddToPlaylist = { onAddToPlaylist(song) }
+                                onAddToPlaylist = { onAddToPlaylist(song) },
+                                onDelete = { onDeleteSong(song) }
                             )
                         }
                         if (onRemoveFromPlaylist != null) {
@@ -959,6 +967,7 @@ fun PlaylistDetailScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val playlists by viewModel.playlists.collectAsState()
@@ -983,6 +992,7 @@ fun PlaylistDetailScreen(
         viewModel = viewModel,
         onBack = onBack,
         onAddToPlaylist = onAddToPlaylist,
+        onDeleteSong = onDeleteSong,
         onRemoveFromPlaylist = { song ->
             viewModel.removeFromPlaylist(playlistId, song.id)
         },

@@ -77,11 +77,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Do NOT draw under the system bars: the window is inset by the
-        // status bar (top) and navigation bar (bottom). Compose surfaces
-        // additionally apply safe-drawing padding so layout stays correct
-        // even where edge-to-edge is enforced (Android 15+).
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        // Full edge-to-edge: the app draws behind transparent system
+        // bars so its own backgrounds (theme colors, the Now Playing
+        // cover gradient) flow under the status and navigation bars.
+        // Interactive content stays inside the safe-drawing insets in
+        // Compose, so nothing tappable hides under the bars.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             val viewModel: PlayerViewModel = viewModel()
             val settings by viewModel.settings.collectAsState()
@@ -92,27 +97,20 @@ class MainActivity : ComponentActivity() {
             }
 
             NadaTheme(darkTheme = darkTheme) {
-                // System bars follow the active theme. The XML theme only
-                // provides the dark initial colors (the app default), so
-                // the bar colors, window background, and icon appearance
-                // must all be applied here at runtime — setting only the
-                // icon appearance left the bars black in the light theme.
+                // The bars themselves stay transparent (edge-to-edge);
+                // the app backgrounds draw behind them. Only the window
+                // background (visible before Compose draws, e.g. at
+                // launch) is matched to the active theme here. The bar
+                // icon appearance is adapted per screen in NadaApp:
+                // theme-based in the library, cover-gradient-based in
+                // Now Playing.
                 val view = LocalView.current
-                val barColor = MaterialTheme.colorScheme.background
+                val windowBg = MaterialTheme.colorScheme.background
                 SideEffect {
                     val activityWindow = (view.context as Activity).window
-                    val barArgb = barColor.toArgb()
-                    // Deprecated on API 35+, but still the way to color
-                    // the bars when decor fits system windows (and this
-                    // app opts out of enforced edge-to-edge there).
-                    activityWindow.statusBarColor = barArgb
-                    activityWindow.navigationBarColor = barArgb
-                    activityWindow.setBackgroundDrawable(ColorDrawable(barArgb))
-                    activityWindow.decorView.setBackgroundColor(barArgb)
-                    val controller =
-                        WindowCompat.getInsetsController(activityWindow, view)
-                    controller.isAppearanceLightStatusBars = !darkTheme
-                    controller.isAppearanceLightNavigationBars = !darkTheme
+                    activityWindow.setBackgroundDrawable(
+                        ColorDrawable(windowBg.toArgb())
+                    )
                 }
 
                 Surface(

@@ -308,4 +308,18 @@ class MusicRepository(context: Context) {
     }
 
     suspend fun clearHistory() = db.playHistoryDao().clearAll()
+
+    // -----------------------------------------------------------------------
+    // Penghapusan lagu
+    // -----------------------------------------------------------------------
+
+    /**
+     * Hapus semua referensi lokal ke lagu yang file-nya sudah dihapus
+     * dari perangkat: favorit, keanggotaan playlist, dan riwayat putar.
+     */
+    suspend fun removeSongReferences(songId: Long) {
+        db.favoriteDao().delete(songId)
+        db.playlistDao().deleteSongEverywhere(songId)
+        db.playHistoryDao().delete(songId)
+    }
 }

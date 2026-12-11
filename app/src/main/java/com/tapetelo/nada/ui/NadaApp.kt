@@ -1,12 +1,23 @@
 package com.tapetelo.nada.ui
 
+import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -52,12 +64,15 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,9 +85,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.tapetelo.nada.data.Song
+import com.tapetelo.nada.data.ThemeMode
 import com.tapetelo.nada.ui.components.AddToPlaylistDialog
 import com.tapetelo.nada.ui.components.SongCover
 import com.tapetelo.nada.ui.nowplaying.EqualizerSheet
@@ -94,7 +113,9 @@ import com.tapetelo.nada.ui.screens.SongListDetailScreen
 import com.tapetelo.nada.ui.screens.SongsScreen
 import com.tapetelo.nada.ui.screens.TabBarSettingsScreen
 import com.tapetelo.nada.viewmodel.PlayerViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class NadaTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
@@ -165,9 +186,180 @@ fun NadaApp(viewModel: PlayerViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val context = LocalContext.current
+
+    // -------------------------------------------------------------------
+    // Delete song
+    //
+    // Flow: overflow menu -> in-app confirmation -> the official
+    // MediaStore delete path for the device's Android version:
+    //  - API 30+: MediaStore.createDeleteRequest (system consent dialog)
+    //  - API 29 : direct delete, RecoverableSecurityException consent
+    //  - API 26-28: direct delete with the WRITE_EXTERNAL_STORAGE
+    //    runtime permission requested when needed
+    // Success removes the song from the library, favorites, playlists,
+    // history, and the queue (PlayerViewModel.onSongDeleted).
+    // -------------------------------------------------------------------
+    var songToDelete by remember { mutableStateOf<Song?>(null) }
+    var pendingDelete by remember { mutableStateOf<Song?>(null) }
+    var pendingRecoverableRetry by remember { mutableStateOf(false) }
+
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun finishDelete(song: Song) {
+        viewModel.onSongDeleted(song)
+        toast("Song deleted")
+    }
+
+    /** Direct ContentResolver delete; true when a row was removed. */
+    suspend fun deleteDirectly(song: Song): Boolean = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.delete(song.mediaUri, null, null) > 0
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    val deleteResultLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val song = pendingDelete
+        val retry = pendingRecoverableRetry
+        pendingDelete = null
+        pendingRecoverableRetry = false
+        if (song == null) return@rememberLauncherForActivityResult
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (retry) {
+                // API 29 consent granted: perform the delete now.
+                scope.launch {
+                    if (deleteDirectly(song)) {
+                        finishDelete(song)
+                    } else {
+                        toast("Couldn't delete the song")
+                    }
+                }
+            } else {
+                // API 30+ delete request: the system already deleted it.
+                finishDelete(song)
+            }
+        } else {
+            toast("Delete cancelled")
+        }
+    }
+
+    fun performDelete(song: Song) {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                pendingDelete = song
+                pendingRecoverableRetry = false
+                val intentSender = MediaStore.createDeleteRequest(
+                    context.contentResolver,
+                    listOf(song.mediaUri)
+                )
+                deleteResultLauncher.launch(
+                    IntentSenderRequest.Builder(intentSender).build()
+                )
+            }
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+                scope.launch {
+                    try {
+                        val rows = withContext(Dispatchers.IO) {
+                            context.contentResolver.delete(song.mediaUri, null, null)
+                        }
+                        if (rows > 0) {
+                            finishDelete(song)
+                        } else {
+                            toast("Couldn't delete the song")
+                        }
+                    } catch (e: RecoverableSecurityException) {
+                        pendingDelete = song
+                        pendingRecoverableRetry = true
+                        deleteResultLauncher.launch(
+                            IntentSenderRequest.Builder(
+                                e.userAction.actionIntent.intentSender
+                            ).build()
+                        )
+                    } catch (_: SecurityException) {
+                        toast("Couldn't delete the song")
+                    }
+                }
+            }
+            else -> {
+                // API 26-28: direct delete (write permission checked by
+                // the caller through writePermissionLauncher).
+                scope.launch {
+                    if (deleteDirectly(song)) {
+                        finishDelete(song)
+                    } else {
+                        toast("Couldn't delete the song")
+                    }
+                }
+            }
+        }
+    }
+
+    val writePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val song = pendingDelete
+        pendingDelete = null
+        if (song != null && granted) {
+            performDelete(song)
+        } else if (song != null) {
+            toast("Delete cancelled")
+        }
+    }
+
+    fun requestDelete(song: Song) {
+        if (song.isDemo) {
+            toast("Demo tracks can't be deleted")
+            return
+        }
+        songToDelete = song
+    }
+
+    fun confirmDelete(song: Song) {
+        songToDelete = null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDelete = song
+            writePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            performDelete(song)
+        }
+    }
 
     val settings by viewModel.settings.collectAsState()
     val currentSong by viewModel.currentSong.collectAsState()
+
+    // Adaptive system-bar icons. The bars are transparent and the app
+    // backgrounds draw behind them; icon appearance follows what is
+    // actually behind each bar: the theme in the library, the cover
+    // gradient in Now Playing (reported via onBarAppearance).
+    val darkTheme = when (settings.themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    var nowPlayingTopLight by remember { mutableStateOf<Boolean?>(null) }
+    var nowPlayingBottomLight by remember { mutableStateOf<Boolean?>(null) }
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as Activity).window
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars =
+            if (showNowPlaying) (nowPlayingTopLight ?: !darkTheme) else !darkTheme
+        controller.isAppearanceLightNavigationBars =
+            if (showNowPlaying) (nowPlayingBottomLight ?: !darkTheme) else !darkTheme
+    }
     val playlists by viewModel.playlists.collectAsState()
     val albums by viewModel.albums.collectAsState()
     val artists by viewModel.artists.collectAsState()
@@ -258,7 +450,16 @@ fun NadaApp(viewModel: PlayerViewModel) {
                 // status bar and above the navigation bar.
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    Column {
+                    // NavigationBar pads itself for the navigation bar;
+                    // when it is hidden, the mini player needs the
+                    // padding instead so it stays above the system bar.
+                    Column(
+                        modifier = if (settings.showBottomBar) {
+                            Modifier
+                        } else {
+                            Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                        }
+                    ) {
                         if (currentSong != null && !showNowPlaying) {
                             MiniPlayer(
                                 viewModel = viewModel,
@@ -332,7 +533,8 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 coverUri = album?.coverUri,
                                 viewModel = viewModel,
                                 onBack = { selectedAlbum = null },
-                                onAddToPlaylist = { songForPlaylist = it }
+                                onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete
                             )
                         }
                         artistName != null -> {
@@ -344,7 +546,8 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 coverUri = artist?.coverUri,
                                 viewModel = viewModel,
                                 onBack = { selectedArtist = null },
-                                onAddToPlaylist = { songForPlaylist = it }
+                                onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete
                             )
                         }
                         folderPath != null -> {
@@ -356,7 +559,8 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 coverUri = folder?.coverUri,
                                 viewModel = viewModel,
                                 onBack = { selectedFolderPath = null },
-                                onAddToPlaylist = { songForPlaylist = it }
+                                onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete
                             )
                         }
                         genreName != null -> {
@@ -368,7 +572,8 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 coverUri = genre?.coverUri,
                                 viewModel = viewModel,
                                 onBack = { selectedGenre = null },
-                                onAddToPlaylist = { songForPlaylist = it }
+                                onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete
                             )
                         }
                         playlistId != null -> {
@@ -376,7 +581,8 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 playlistId = playlistId,
                                 viewModel = viewModel,
                                 onBack = { selectedPlaylistId = null },
-                                onAddToPlaylist = { songForPlaylist = it }
+                                onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete
                             )
                         }
                         else -> when (selectedTab) {
@@ -384,12 +590,14 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 viewModel = viewModel,
                                 onSongClick = ::onSongClick,
                                 onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete,
                                 onMenuClick = ::openDrawer
                             )
                             NadaTab.SONGS -> SongsScreen(
                                 viewModel = viewModel,
                                 onSongClick = ::onSongClick,
                                 onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete,
                                 onMenuClick = ::openDrawer
                             )
                             NadaTab.ALBUMS -> AlbumsScreen(
@@ -416,6 +624,7 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 viewModel = viewModel,
                                 onSongClick = ::onSongClick,
                                 onAddToPlaylist = { songForPlaylist = it },
+                                onDeleteSong = ::requestDelete,
                                 onMenuClick = ::openDrawer
                             )
                             NadaTab.GENRES -> GenresScreen(
@@ -440,7 +649,13 @@ fun NadaApp(viewModel: PlayerViewModel) {
             ) {
                 NowPlayingScreen(
                     viewModel = viewModel,
-                    onClose = { showNowPlaying = false }
+                    onClose = { showNowPlaying = false },
+                    onAddToPlaylist = { songForPlaylist = it },
+                    onDeleteSong = ::requestDelete,
+                    onBarAppearance = { topLight, bottomLight ->
+                        nowPlayingTopLight = topLight
+                        nowPlayingBottomLight = bottomLight
+                    }
                 )
             }
         }
@@ -449,6 +664,34 @@ fun NadaApp(viewModel: PlayerViewModel) {
     // Equalizer opened from the drawer (same sheet as in Now Playing)
     if (showEqualizer) {
         EqualizerSheet(onDismiss = { showEqualizer = false })
+    }
+
+    // Delete confirmation (permanent file deletion)
+    val deleteTarget = songToDelete
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { songToDelete = null },
+            title = { Text("Delete this song?") },
+            text = {
+                Text(
+                    "\"${deleteTarget.title}\" will be permanently deleted " +
+                        "from your device. This can't be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete(deleteTarget) }) {
+                    Text(
+                        "Delete",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { songToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     // Add-to-playlist dialog (shared by all screens)

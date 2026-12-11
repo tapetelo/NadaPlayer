@@ -156,6 +156,57 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Reload the library without flashing the loading state. */
+    private fun refreshLibrarySilently() {
+        viewModelScope.launch {
+            _allSongs.value = repository.loadSongs()
+        }
+    }
+
+    /**
+     * A song file was permanently deleted from the device (the MediaStore
+     * delete already succeeded in the UI layer). Remove it from the
+     * library, favorites, playlists, history, and the play queue. If it
+     * was playing, playback advances to the next valid song, or stops
+     * cleanly when the queue becomes empty.
+     */
+    fun onSongDeleted(song: Song) {
+        _allSongs.value = _allSongs.value.filter { it.id != song.id }
+        viewModelScope.launch { repository.removeSongReferences(song.id) }
+
+        val player = controller
+        if (player != null && _queue.value.any { it.id == song.id }) {
+            val wasPlaying = player.isPlaying
+            // Remove every occurrence, highest index first so the
+            // remaining indices stay valid. Removing the current item
+            // makes ExoPlayer advance to the next one automatically.
+            val indices = _queue.value.indices
+                .filter { _queue.value[it].id == song.id }
+                .sortedDescending()
+            val newQueue = _queue.value.filter { it.id != song.id }
+            indices.forEach { player.removeMediaItem(it) }
+            _queue.value = newQueue
+            if (newQueue.isEmpty()) {
+                player.stop()
+                player.clearMediaItems()
+                _playbackState.value = _playbackState.value.copy(
+                    isPlaying = false,
+                    currentIndex = -1,
+                    currentSongId = null,
+                    positionMs = 0L,
+                    durationMs = 0L
+                )
+            } else {
+                if (wasPlaying && !player.isPlaying) player.play()
+                _playbackState.value = _playbackState.value.copy(
+                    currentIndex = player.currentMediaItemIndex,
+                    currentSongId = player.currentMediaItem?.mediaId?.toLongOrNull()
+                )
+            }
+        }
+        refreshLibrarySilently()
+    }
+
     // -----------------------------------------------------------------------
     // Favorites / playlists / history (Room)
     // -----------------------------------------------------------------------

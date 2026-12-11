@@ -36,7 +36,10 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
@@ -47,6 +50,8 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +77,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -111,6 +118,9 @@ import kotlin.random.Random
 fun NowPlayingScreen(
     viewModel: PlayerViewModel,
     onClose: () -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
+    onBarAppearance: (topLight: Boolean, bottomLight: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val song by viewModel.currentSong.collectAsState()
@@ -136,6 +146,20 @@ fun NowPlayingScreen(
     val warmAccent = coverColor?.let { warmTint(it) }
         ?: song?.let { demoAccentColor(it) }
         ?: NadaAmber
+
+    // Report how light the gradient is at the top and bottom edges so
+    // the (transparent) system bars get readable icons: dark icons on
+    // a light gradient, light icons on a dark one. The top color is
+    // the cover accent at 45% over the theme background; the bottom
+    // of the gradient is the theme background itself.
+    val themeBackground = MaterialTheme.colorScheme.background
+    LaunchedEffect(warmAccent, themeBackground) {
+        val topColor = lerp(themeBackground, warmAccent, 0.45f)
+        onBarAppearance(
+            topColor.luminance() > 0.4f,
+            themeBackground.luminance() > 0.4f
+        )
+    }
 
     Box(
         modifier = modifier
@@ -222,21 +246,71 @@ fun NowPlayingScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(
-                    onClick = {
-                        viewModel.setNowPlayingStyle(
-                            if (vinylMode) NowPlayingStyle.COVER
-                            else NowPlayingStyle.VINYL
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            viewModel.setNowPlayingStyle(
+                                if (vinylMode) NowPlayingStyle.COVER
+                                else NowPlayingStyle.VINYL
+                            )
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.Album,
+                            contentDescription = if (vinylMode)
+                                "Show square cover" else "Show vinyl record",
+                            tint = if (vinylMode) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                ) {
-                    Icon(
-                        Icons.Filled.Album,
-                        contentDescription = if (vinylMode)
-                            "Show square cover" else "Show vinyl record",
-                        tint = if (vinylMode) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface
-                    )
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = "More options"
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Add to playlist") },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.PlaylistAdd, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAddToPlaylist(currentSong)
+                                }
+                            )
+                            // Demo tracks are bundled assets and cannot
+                            // be deleted.
+                            if (!currentSong.isDemo) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "Delete",
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDeleteSong(currentSong)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

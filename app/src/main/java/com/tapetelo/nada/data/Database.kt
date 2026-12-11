@@ -90,6 +90,9 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun deleteSong(playlistId: Long, songId: Long)
 
+    @Query("DELETE FROM playlist_songs WHERE songId = :songId")
+    suspend fun deleteSongEverywhere(songId: Long)
+
     @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_songs WHERE playlistId = :playlistId")
     suspend fun maxPosition(playlistId: Long): Int
 }
@@ -107,6 +110,9 @@ interface PlayHistoryDao {
 
     @Query("DELETE FROM play_history")
     suspend fun clearAll()
+
+    @Query("DELETE FROM play_history WHERE songId = :songId")
+    suspend fun delete(songId: Long)
 }
 
 // ---------------------------------------------------------------------------

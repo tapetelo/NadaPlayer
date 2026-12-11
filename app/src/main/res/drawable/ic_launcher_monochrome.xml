@@ -2,11 +2,16 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Vinyl silhouette: disc ring + center label + spindle hole.
-         Even-odd fill carves the label gap and spindle out of the disc. -->
-    <path android:fillColor="#000000" android:fillType="evenOdd"
-        android:pathData="M54,54m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0 M54,54m-12.5,0a12.5,12.5 0,1 1,25 0a12.5,12.5 0,1 1,-25 0 M54,54m-7.5,0a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0 M54,54m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0"/>
-    <!-- Groove ring. -->
-    <path android:fillColor="#00000000" android:strokeColor="#000000" android:strokeWidth="1.6"
-        android:pathData="M54,54m-21,0a21,21 0,1 1,42 0a21,21 0,1 1,-42 0"/>
+    <!-- Monochrome silhouette of the v1.2.0 design for themed icons:
+         vinyl ring + center dot + the double music note. -->
+    <group android:pivotX="54" android:pivotY="54"
+        android:scaleX="0.882" android:scaleY="0.882">
+        <path android:fillColor="#000000" android:fillType="evenOdd"
+            android:pathData="M54,54m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0 M54,54m-27,0a27,27 0,1 1,54 0a27,27 0,1 1,-54 0"/>
+        <path android:fillColor="#000000"
+            android:pathData="M54,54m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0"/>
+        <path
+            android:fillColor="#000000"
+            android:pathData="M62,32v22.2c-1.5,-0.9 -3.2,-1.4 -5,-1.4c-5.5,0 -10,4.5 -10,10c0,5.5 4.5,10 10,10c5.5,0 10,-4.5 10,-10V40h8v-8H62zM76,36v18.2c-1.5,-0.9 -3.2,-1.4 -5,-1.4c-5.5,0 -10,4.5 -10,10c0,5.5 4.5,10 10,10c5.5,0 10,-4.5 10,-10V36h-5z"/>
+    </group>
 </vector>

@@ -150,6 +150,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val songs = repository.loadSongs()
             _allSongs.value = songs
             _isLoading.value = false
+            // If playback is already running in the service (e.g. the
+            // app was reopened from the media notification), rebuild
+            // the queue from the player's media items now that the
+            // library is available to resolve them.
+            rebuildQueueFromController()
             // Drop leftovers of the removed built-in tracks
             // (negative ids) from favorites/playlists/history and
             // from the play queue, so an update leaves no dangling
@@ -434,6 +439,34 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             repeatMode = player.repeatMode,
             playbackSpeed = player.playbackParameters.speed,
             isBuffering = player.playbackState == Player.STATE_BUFFERING
+        )
+        rebuildQueueFromController()
+    }
+
+    /**
+     * Rebuild the queue mirror from the player's media items when this
+     * ViewModel starts empty but the service is already playing (the
+     * app was reopened from the media notification or relaunched
+     * while music kept playing). Without this, [currentSong] stays
+     * null and Now Playing / the mini player cannot show the song
+     * that is actually playing. A live queue is never clobbered, and
+     * the rebuild only applies when every media item resolves to a
+     * library song (retried after the library loads otherwise).
+     */
+    private fun rebuildQueueFromController() {
+        val player = controller ?: return
+        if (player.mediaItemCount == 0 || _queue.value.isNotEmpty()) return
+        val songsById = _allSongs.value.associateBy { it.id }
+        if (songsById.isEmpty()) return
+        val rebuilt = (0 until player.mediaItemCount).mapNotNull { index ->
+            player.getMediaItemAt(index).mediaId.toLongOrNull()
+                ?.let { songsById[it] }
+        }
+        if (rebuilt.size != player.mediaItemCount) return
+        _queue.value = rebuilt
+        _playbackState.value = _playbackState.value.copy(
+            currentIndex = player.currentMediaItemIndex,
+            currentSongId = player.currentMediaItem?.mediaId?.toLongOrNull()
         )
     }
 

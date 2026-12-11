@@ -72,6 +72,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -170,7 +171,7 @@ private fun List<String>.toBottomBarTabs(): List<NadaTab> {
  * categories. The mini player stays visible either way.
  */
 @Composable
-fun NadaApp(viewModel: PlayerViewModel) {
+fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     var selectedTab by remember { mutableStateOf(NadaTab.HOME) }
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
@@ -335,6 +336,23 @@ fun NadaApp(viewModel: PlayerViewModel) {
 
     val settings by viewModel.settings.collectAsState()
     val currentSong by viewModel.currentSong.collectAsState()
+
+    // Media-notification tap: open straight into Now Playing. The
+    // request can arrive before the MediaController has synced the
+    // current song (cold start from the lock screen), so it stays
+    // pending until a song is loaded, then fires exactly once.
+    var pendingOpenNowPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(openNowPlayingSignal) {
+        if (openNowPlayingSignal > 0) {
+            pendingOpenNowPlaying = true
+        }
+    }
+    LaunchedEffect(pendingOpenNowPlaying, currentSong) {
+        if (pendingOpenNowPlaying && currentSong != null) {
+            showNowPlaying = true
+            pendingOpenNowPlaying = false
+        }
+    }
 
     // Adaptive system-bar icons. The bars are transparent and the app
     // backgrounds draw behind them; icon appearance follows what is

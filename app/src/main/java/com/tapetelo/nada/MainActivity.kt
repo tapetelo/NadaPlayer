@@ -2,6 +2,7 @@ package com.tapetelo.nada
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -59,6 +60,7 @@ import com.tapetelo.nada.ui.theme.NadaAmber
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
 import com.tapetelo.nada.ui.theme.NadaTheme
 import com.tapetelo.nada.viewmodel.PlayerViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Entry point of Nada Player.
@@ -74,8 +76,16 @@ import com.tapetelo.nada.viewmodel.PlayerViewModel
  */
 class MainActivity : ComponentActivity() {
 
+    /**
+     * Counts "open Now Playing" requests arriving via intent (media
+     * notification taps). A counter (not a boolean) so repeated taps
+     * while the app is already open each trigger the navigation.
+     */
+    private val openNowPlayingRequests = MutableStateFlow(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleOpenNowPlayingIntent(intent)
         // Full edge-to-edge: the app draws behind transparent system
         // bars so its own backgrounds (theme colors, the Now Playing
         // cover gradient) flow under the status and navigation bars.
@@ -88,6 +98,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             val viewModel: PlayerViewModel = viewModel()
+            val openNowPlayingSignal by openNowPlayingRequests.collectAsState()
             val settings by viewModel.settings.collectAsState()
             val darkTheme = when (settings.themeMode) {
                 ThemeMode.DARK -> true
@@ -116,15 +127,41 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    NadaRoot(viewModel = viewModel)
+                    NadaRoot(
+                        viewModel = viewModel,
+                        openNowPlayingSignal = openNowPlayingSignal
+                    )
                 }
             }
         }
     }
+
+    /**
+     * With `singleTask` launch mode, tapping the media notification
+     * while the app already exists delivers the intent here instead
+     * of creating a second activity, so playback and the queue are
+     * never reset.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenNowPlayingIntent(intent)
+    }
+
+    private fun handleOpenNowPlayingIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_NOW_PLAYING, false) == true) {
+            openNowPlayingRequests.value += 1
+        }
+    }
+
+    companion object {
+        /** Intent extra: open straight into Now Playing (notification tap). */
+        const val EXTRA_OPEN_NOW_PLAYING = "open_now_playing"
+    }
 }
 
 @Composable
-private fun NadaRoot(viewModel: PlayerViewModel) {
+private fun NadaRoot(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     val context = LocalContext.current
 
     var hasAudioPermission by remember {
@@ -149,7 +186,10 @@ private fun NadaRoot(viewModel: PlayerViewModel) {
     }
 
     when {
-        hasAudioPermission -> NadaApp(viewModel = viewModel)
+        hasAudioPermission -> NadaApp(
+            viewModel = viewModel,
+            openNowPlayingSignal = openNowPlayingSignal
+        )
         permissionAsked -> PermissionScreen(
             onRequestAgain = { permissionLauncher.launch(requiredPermissions()) }
         )

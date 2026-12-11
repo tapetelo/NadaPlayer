@@ -1,5 +1,6 @@
 package com.tapetelo.nada
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
@@ -77,8 +78,28 @@ class PlaybackService : MediaSessionService() {
         _audioSessionId.value = player.audioSessionId
         AudioEffectsManager.attach(player.audioSessionId)
 
+        // Session activity: tapping the media notification (from the
+        // notification shade or the lock screen) must open the app.
+        // DefaultMediaNotificationProvider uses the session activity
+        // as the notification's content intent, so without this the
+        // notification tap does nothing. The extra tells MainActivity
+        // to open straight into Now Playing.
+        val sessionActivityIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_NOW_PLAYING, true)
+        }
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            0,
+            sessionActivityIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         mediaSession = MediaSession.Builder(this, player)
             .setId(SESSION_ID)
+            .setSessionActivity(sessionActivity)
             .build()
     }
 

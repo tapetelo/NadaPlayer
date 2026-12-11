@@ -86,9 +86,10 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.2:
-          - Fixed the Equalizer sheet being cut off at the bottom: the sheet content now scrolls, so the Bass boost and Virtualizer controls are always reachable.
-          - Equalizer presets are back in a single row (scroll sideways to see them all), keeping the sheet compact.
+          What's new in v1.3.3:
+          - Tapping the media notification (from the notification shade or the lock screen) now opens the app, straight to Now Playing. Playback and the queue continue untouched.
+
+          From v1.3.2: fixed the Equalizer sheet being cut off at the bottom (the sheet content now scrolls, so the Bass boost and Virtualizer controls are always reachable); Equalizer presets are back in a single row (scroll sideways to see them all), keeping the sheet compact.
 
           From v1.3.1: the launcher icon is back to the v1.2.0 design (cream double music note over the vinyl record on the warm amber-to-burnt-orange gradient) as a true adaptive icon with monochrome themed-icon support; the visualizer reacts to the actual music signal and the vinyl glow breathes gently with the bass (no microphone permission needed); the built-in demo tracks were removed.
 

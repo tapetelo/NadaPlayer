@@ -12,12 +12,11 @@ A warm retro vinyl music player for your local library — spinning records, amb
 - **Settings**: theme **Dark** (warm retro), **Light** (warm cream retro), or **System** (follows your device) — the status and navigation bars blend with the in-app colors (edge-to-edge, with bar icons adapting per screen, including the Now Playing cover gradient); show or hide the bottom bar; customize the tab bar; default Now Playing artwork style (Vinyl or Cover). All choices are saved and apply instantly.
 - **Delete songs**: a song's ⋮ menu (and the Now Playing menu) can permanently delete the file from your device, using Android's official delete flow with a confirmation first. Deleted songs leave favorites, playlists, and the queue automatically.
 - **Background playback** with Media3: notification controls, lockscreen controls, headset buttons, audio focus, and auto-pause when headphones are unplugged.
-- **Now Playing**: a spinning vinyl record with your album art as the center label, warm gradient background tinted from your cover, animated visualizer bars, seekbar, shuffle, repeat (off / all / one), queue, swipe cover for next/previous, persistent mini-player.
+- **Now Playing**: a spinning vinyl record with your album art as the center label, warm gradient background tinted from your cover, a real-time visualizer that reacts to the actual music signal (no microphone permission needed), seekbar, shuffle, repeat (off / all / one), queue, swipe cover for next/previous, persistent mini-player.
 - **Favorites & playlists**: mark favorites, build your own playlists, plus **Recently played** and **Most played** sections (stored with Room).
 - **Equalizer**: system equalizer presets and band sliders, Bass Boost, and Virtualizer — reachable from Now Playing and from the sidebar.
 - **Lyrics**: synced local `.lrc` files next to your music, with the active line highlighted.
 - **Sleep timer** and **playback speed** from 0.5x to 2x.
-- **3 built-in demo tracks** so the app works right away, even with an empty library.
 - **Warm retro vinyl** design in the dark theme: deep brown, cream, and amber. Typography uses your device system font. UI language: English.
 - **Adaptive icon** with monochrome themed-icon support (Android 13+), and edge-to-edge system bars that follow the colors on screen.
 

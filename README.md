@@ -20,10 +20,10 @@ A warm retro vinyl music player for your local library — spinning records, amb
 
 ## Download & install
 
-1. Open the [Releases](../../releases) page and download `NadaPlayer-v1.1.0.apk`.
+1. Open the [Releases](../../releases) page and download `NadaPlayer-v1.1.1.apk`.
 2. On Android 13, allow installs from your browser or file manager: **Settings → Apps → Special app access → Install unknown apps** → enable it for that app.
 3. Open the APK and tap **Install**. Grant the music permission when asked.
-4. (Optional) Verify the download with `NadaPlayer-v1.1.0.apk.sha256`.
+4. (Optional) Verify the download with `NadaPlayer-v1.1.1.apk.sha256`.
 
 Requires Android 8.0 (API 26) or newer. Updates install in place and keep your playlists, favorites, and settings.
 

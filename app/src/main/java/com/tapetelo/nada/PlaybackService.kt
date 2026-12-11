@@ -3,9 +3,11 @@ package com.tapetelo.nada
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.tapetelo.nada.eq.AudioEffectsManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,8 +17,12 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * Owns the ExoPlayer + MediaSession so playback continues with the
  * notification / lock-screen controls while the app UI is closed.
- * The current audio session id is exposed so the equalizer screen can
- * attach [android.media.audiofx.Equalizer] to the playing stream.
+ *
+ * The service also owns the audio-effects lifecycle through
+ * [AudioEffectsManager]: effects are attached to the player's audio
+ * session when the player is created and whenever the session id
+ * changes, and released only when this service is destroyed. The
+ * Equalizer screen never owns or releases effects.
  */
 class PlaybackService : MediaSessionService() {
 
@@ -35,7 +41,16 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
+        // Attach audio effects now (session id may still be 0) and again
+        // whenever ExoPlayer reports a new audio session id.
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                _audioSessionId.value = audioSessionId
+                AudioEffectsManager.attach(audioSessionId)
+            }
+        })
         _audioSessionId.value = player.audioSessionId
+        AudioEffectsManager.attach(player.audioSessionId)
 
         mediaSession = MediaSession.Builder(this, player)
             .setId(SESSION_ID)
@@ -56,6 +71,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        // The one and only place audio effects are released.
+        AudioEffectsManager.release()
         mediaSession?.run {
             player.release()
             release()
@@ -70,7 +87,7 @@ class PlaybackService : MediaSessionService() {
 
         private val _audioSessionId = MutableStateFlow(0)
 
-        /** Audio session id of the ExoPlayer, for the equalizer. 0 = not ready. */
+        /** Audio session id of the ExoPlayer. 0 = not ready. */
         val audioSessionId: StateFlow<Int> = _audioSessionId.asStateFlow()
     }
 }

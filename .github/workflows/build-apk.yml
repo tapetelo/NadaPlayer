@@ -86,15 +86,16 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.1.0:
-          - New sidebar: tap the menu button (or swipe from the left edge) for Home, Songs, Albums, Artists, Folders, Playlists, Favorites, Equalizer, and Settings.
-          - New Settings screen: theme Dark / Light / System (Light is a clean white theme; Dark keeps the warm retro look), an option to show or hide the bottom bar, and the default Now Playing artwork style (Vinyl or Cover).
-          - The app now uses your device system font everywhere, and the app name shows as 'Nada Player'.
+          What's new in v1.1.1:
+          - Fixed the equalizer turning off when leaving the equalizer screen. EQ settings (on/off, preset, band levels, bass boost, virtualizer) are now saved and restored automatically, and the EQ keeps running while music plays.
+          - Sidebar: tap the menu button (or swipe from the left edge) for Home, Songs, Albums, Artists, Folders, Playlists, Favorites, Equalizer, and Settings.
+          - Settings screen: theme Dark / Light / System (Light is a clean white theme; Dark keeps the warm retro look), an option to show or hide the bottom bar, and the default Now Playing artwork style (Vinyl or Cover).
+          - The app uses your device system font everywhere, and the app name shows as 'Nada Player'.
           - Switching themes never interrupts playback or your queue.
 
           Features: local library (Songs / Albums / Artists / Folders / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, equalizer with bass boost, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played, plus 3 built-in demo tracks.
 
-          Install: download the APK below, allow 'Install unknown apps' for your browser/file manager, then open the APK. It installs over v1.0.1 and keeps your playlists and favorites. Requires Android 8.0 (API 26) or newer. Verify with the .sha256 file if you like."
+          Install: download the APK below, allow 'Install unknown apps' for your browser/file manager, then open the APK. It installs over earlier versions and keeps your playlists, favorites, and settings. Requires Android 8.0 (API 26) or newer. Verify with the .sha256 file if you like."
           gh release create "$TAG" "$OUT_APK" "$OUT_APK.sha256" --title "Nada Player $TAG" --notes "$NOTES" || \
           gh release upload "$TAG" "$OUT_APK" "$OUT_APK.sha256" --clobber
 

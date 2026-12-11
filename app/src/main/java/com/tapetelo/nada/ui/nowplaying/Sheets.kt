@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,9 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tapetelo.nada.PlaybackService
-import com.tapetelo.nada.eq.EqBand
-import com.tapetelo.nada.eq.EqualizerController
+import com.tapetelo.nada.eq.AudioEffectsManager
 import com.tapetelo.nada.lyrics.LrcLine
 import com.tapetelo.nada.lyrics.LrcParser
 import com.tapetelo.nada.ui.components.SongCover
@@ -263,63 +260,96 @@ fun LyricsSheet(
 // Equalizer
 // ---------------------------------------------------------------------------
 
+/**
+ * Equalizer screen.
+ *
+ * This UI only reads/writes [AudioEffectsManager] state — it does not
+ * own the audio effects and never releases them. Closing this sheet
+ * therefore leaves the EQ running exactly as configured, and every
+ * change is persisted by the manager immediately.
+ */
 @Composable
 fun EqualizerSheet(onDismiss: () -> Unit) {
-    val audioSessionId by PlaybackService.audioSessionId.collectAsState()
-    val controller = remember { EqualizerController() }
-    var bands by remember { mutableStateOf<List<EqBand>>(emptyList()) }
-    var available by remember { mutableStateOf(false) }
-    var bassEnabled by remember { mutableStateOf(false) }
-    var bassStrength by remember { mutableFloatStateOf(500f) }
-    var virtualizerEnabled by remember { mutableStateOf(false) }
-    var virtualizerStrength by remember { mutableFloatStateOf(500f) }
-
-    LaunchedEffect(audioSessionId) {
-        controller.attach(audioSessionId)
-        available = controller.isAvailable
-        bands = controller.bands()
-    }
-    DisposableEffect(Unit) {
-        onDispose { controller.release() }
-    }
+    val eqState by AudioEffectsManager.state.collectAsState()
+    val available by AudioEffectsManager.available.collectAsState()
+    val bands by AudioEffectsManager.bands.collectAsState()
+    val presetNames by AudioEffectsManager.presetNames.collectAsState()
+    val bandRange by AudioEffectsManager.bandLevelRange.collectAsState()
+    val bassAvailable by AudioEffectsManager.bassAvailable.collectAsState()
+    val virtualizerAvailable by AudioEffectsManager.virtualizerAvailable.collectAsState()
 
     NadaSheet(title = "Equalizer", onDismiss = onDismiss) {
         if (!available) {
             Text(
-                text = "The equalizer is not available right now. Start playing a song, then try again — some devices also do not support audio effects.",
+                text = "The equalizer is not available right now. Start playing a song, then try again — some devices also do not support audio effects. Your saved EQ settings are kept and will apply automatically once playback starts.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             return@NadaSheet
         }
 
-        if (controller.presetNames.isNotEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Equalizer enabled", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Settings are saved automatically",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = eqState.enabled,
+                onCheckedChange = { AudioEffectsManager.setEnabled(it) }
+            )
+        }
+
+        if (!eqState.enabled) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "The equalizer is off. Turn it on to adjust presets, bands, bass boost, and virtualizer.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return@NadaSheet
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        if (presetNames.isNotEmpty()) {
             Text(
                 text = "Presets",
                 style = MaterialTheme.typography.titleMedium
             )
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                controller.presetNames.take(4).forEachIndexed { index, name ->
-                    FilterChip(
-                        selected = controller.currentPreset.toInt() == index,
-                        onClick = {
-                            controller.usePreset(index.toShort())
-                            bands = controller.bands()
-                        },
-                        label = { Text(name) }
-                    )
+            presetNames.chunked(3).forEach { rowPresets ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowPresets.forEach { name ->
+                        val index = presetNames.indexOf(name)
+                        FilterChip(
+                            selected = eqState.presetIndex == index,
+                            onClick = { AudioEffectsManager.usePreset(index) },
+                            label = { Text(name) }
+                        )
+                    }
                 }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
         }
 
         bands.forEach { band ->
-            var level by remember(band.index, band.levelMilliBel) {
-                mutableFloatStateOf(band.levelMilliBel.toFloat())
+            val storedLevel = eqState.bandLevels.getOrElse(band.index.toInt()) {
+                band.levelMilliBel.toInt()
+            }
+            var level by remember(band.index, storedLevel) {
+                mutableFloatStateOf(storedLevel.toFloat())
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -334,10 +364,9 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
                     value = level,
                     onValueChange = { level = it },
                     onValueChangeFinished = {
-                        controller.setBandLevel(band.index, level.toInt().toShort())
+                        AudioEffectsManager.setBandLevel(band.index.toInt(), level.toInt())
                     },
-                    valueRange = controller.bandLevelRange.first.toFloat()..
-                        controller.bandLevelRange.last.toFloat(),
+                    valueRange = bandRange.first.toFloat()..bandRange.last.toFloat(),
                     modifier = Modifier.weight(1f)
                 )
                 Text(
@@ -351,7 +380,10 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
 
-        if (controller.bassBoostAvailable) {
+        if (bassAvailable) {
+            var bassStrength by remember(eqState.bassStrength) {
+                mutableFloatStateOf(eqState.bassStrength.toFloat())
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -359,26 +391,28 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
             ) {
                 Text("Bass boost", style = MaterialTheme.typography.titleMedium)
                 Switch(
-                    checked = bassEnabled,
+                    checked = eqState.bassEnabled,
                     onCheckedChange = {
-                        bassEnabled = it
-                        controller.setBassBoost(it, bassStrength.toInt().toShort())
+                        AudioEffectsManager.setBassBoost(it, bassStrength.toInt())
                     }
                 )
             }
-            if (bassEnabled) {
+            if (eqState.bassEnabled) {
                 Slider(
                     value = bassStrength,
                     onValueChange = { bassStrength = it },
                     onValueChangeFinished = {
-                        controller.setBassBoost(true, bassStrength.toInt().toShort())
+                        AudioEffectsManager.setBassBoost(true, bassStrength.toInt())
                     },
                     valueRange = 0f..1000f
                 )
             }
         }
 
-        if (controller.virtualizerAvailable) {
+        if (virtualizerAvailable) {
+            var virtualizerStrength by remember(eqState.virtualizerStrength) {
+                mutableFloatStateOf(eqState.virtualizerStrength.toFloat())
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -386,19 +420,18 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
             ) {
                 Text("Virtualizer", style = MaterialTheme.typography.titleMedium)
                 Switch(
-                    checked = virtualizerEnabled,
+                    checked = eqState.virtualizerEnabled,
                     onCheckedChange = {
-                        virtualizerEnabled = it
-                        controller.setVirtualizer(it, virtualizerStrength.toInt().toShort())
+                        AudioEffectsManager.setVirtualizer(it, virtualizerStrength.toInt())
                     }
                 )
             }
-            if (virtualizerEnabled) {
+            if (eqState.virtualizerEnabled) {
                 Slider(
                     value = virtualizerStrength,
                     onValueChange = { virtualizerStrength = it },
                     onValueChangeFinished = {
-                        controller.setVirtualizer(true, virtualizerStrength.toInt().toShort())
+                        AudioEffectsManager.setVirtualizer(true, virtualizerStrength.toInt())
                     },
                     valueRange = 0f..1000f
                 )

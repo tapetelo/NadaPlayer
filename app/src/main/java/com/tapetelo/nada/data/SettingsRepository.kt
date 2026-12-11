@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,24 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val showBottomBar: Boolean = true,
     val nowPlayingStyle: NowPlayingStyle = NowPlayingStyle.VINYL
+)
+
+/**
+ * Persisted equalizer state. Owned by the audio-effects manager (not by
+ * the Equalizer screen) so closing the screen never turns the EQ off.
+ *
+ * [presetIndex] is -1 for custom band levels. [bandLevels] holds one
+ * milliBel value per band index; empty means "not set yet" (the device
+ * defaults are adopted on first attach).
+ */
+data class EqState(
+    val enabled: Boolean = true,
+    val presetIndex: Int = -1,
+    val bandLevels: List<Int> = emptyList(),
+    val bassEnabled: Boolean = false,
+    val bassStrength: Int = 500,
+    val virtualizerEnabled: Boolean = false,
+    val virtualizerStrength: Int = 500
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
@@ -66,9 +85,47 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[KEY_NOW_PLAYING_STYLE] = style.name }
     }
 
+    // -----------------------------------------------------------------------
+    // Equalizer state (same DataStore as the app settings)
+    // -----------------------------------------------------------------------
+
+    val eqState: Flow<EqState> = dataStore.data.map { prefs ->
+        EqState(
+            enabled = prefs[KEY_EQ_ENABLED] ?: true,
+            presetIndex = prefs[KEY_EQ_PRESET] ?: -1,
+            bandLevels = prefs[KEY_EQ_BANDS]
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?: emptyList(),
+            bassEnabled = prefs[KEY_EQ_BASS_ENABLED] ?: false,
+            bassStrength = prefs[KEY_EQ_BASS_STRENGTH] ?: 500,
+            virtualizerEnabled = prefs[KEY_EQ_VIRT_ENABLED] ?: false,
+            virtualizerStrength = prefs[KEY_EQ_VIRT_STRENGTH] ?: 500
+        )
+    }
+
+    suspend fun saveEqState(state: EqState) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_ENABLED] = state.enabled
+            prefs[KEY_EQ_PRESET] = state.presetIndex
+            prefs[KEY_EQ_BANDS] = state.bandLevels.joinToString(",")
+            prefs[KEY_EQ_BASS_ENABLED] = state.bassEnabled
+            prefs[KEY_EQ_BASS_STRENGTH] = state.bassStrength
+            prefs[KEY_EQ_VIRT_ENABLED] = state.virtualizerEnabled
+            prefs[KEY_EQ_VIRT_STRENGTH] = state.virtualizerStrength
+        }
+    }
+
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_SHOW_BOTTOM_BAR = booleanPreferencesKey("show_bottom_bar")
         val KEY_NOW_PLAYING_STYLE = stringPreferencesKey("now_playing_style")
+        val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        val KEY_EQ_PRESET = intPreferencesKey("eq_preset")
+        val KEY_EQ_BANDS = stringPreferencesKey("eq_band_levels")
+        val KEY_EQ_BASS_ENABLED = booleanPreferencesKey("eq_bass_enabled")
+        val KEY_EQ_BASS_STRENGTH = intPreferencesKey("eq_bass_strength")
+        val KEY_EQ_VIRT_ENABLED = booleanPreferencesKey("eq_virtualizer_enabled")
+        val KEY_EQ_VIRT_STRENGTH = intPreferencesKey("eq_virtualizer_strength")
     }
 }

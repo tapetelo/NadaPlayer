@@ -98,6 +98,20 @@ enum class NadaTab(val label: String, val icon: ImageVector) {
 }
 
 /**
+ * Tabs shown in the bottom navigation bar. Folders is intentionally
+ * sidebar-only: it stays fully available from the navigation drawer,
+ * and while it (or a folder detail) is open no bottom-bar item is
+ * highlighted, because selection requires an exact tab match.
+ */
+private val BottomBarTabs = listOf(
+    NadaTab.HOME,
+    NadaTab.SONGS,
+    NadaTab.ALBUMS,
+    NadaTab.ARTISTS,
+    NadaTab.PLAYLISTS
+)
+
+/**
  * Root composable: a modal navigation drawer (sidebar) plus state-based
  * navigation (tabs + Favorites + Settings + detail selections + Now
  * Playing overlay) with a persistent mini player.
@@ -223,7 +237,7 @@ fun NadaApp(viewModel: PlayerViewModel) {
                             NavigationBar(
                                 containerColor = MaterialTheme.colorScheme.surface
                             ) {
-                                NadaTab.entries.forEach { tab ->
+                                BottomBarTabs.forEach { tab ->
                                     NavigationBarItem(
                                         selected = selectedTab == tab &&
                                             !hasDetail && !showFavorites && !showSettings,

@@ -142,7 +142,7 @@ fun NowPlayingScreen(
             // Fully opaque base first, so the library underneath can
             // never peek through; the warm gradient is painted on top.
             // Colors come from the theme, so this works in the dark warm
-            // theme and the clean white light theme alike.
+            // theme and the warm cream light theme alike.
             .background(MaterialTheme.colorScheme.background)
             .background(
                 Brush.verticalGradient(

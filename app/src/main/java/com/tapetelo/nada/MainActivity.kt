@@ -3,6 +3,7 @@ package com.tapetelo.nada
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
@@ -89,17 +91,30 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
 
-            // System bar icons: light icons on the dark theme, dark icons
-            // on the clean white light theme.
-            val view = LocalView.current
-            SideEffect {
-                val activityWindow = (view.context as Activity).window
-                val controller = WindowCompat.getInsetsController(activityWindow, view)
-                controller.isAppearanceLightStatusBars = !darkTheme
-                controller.isAppearanceLightNavigationBars = !darkTheme
-            }
-
             NadaTheme(darkTheme = darkTheme) {
+                // System bars follow the active theme. The XML theme only
+                // provides the dark initial colors (the app default), so
+                // the bar colors, window background, and icon appearance
+                // must all be applied here at runtime — setting only the
+                // icon appearance left the bars black in the light theme.
+                val view = LocalView.current
+                val barColor = MaterialTheme.colorScheme.background
+                SideEffect {
+                    val activityWindow = (view.context as Activity).window
+                    val barArgb = barColor.toArgb()
+                    // Deprecated on API 35+, but still the way to color
+                    // the bars when decor fits system windows (and this
+                    // app opts out of enforced edge-to-edge there).
+                    activityWindow.statusBarColor = barArgb
+                    activityWindow.navigationBarColor = barArgb
+                    activityWindow.setBackgroundDrawable(ColorDrawable(barArgb))
+                    activityWindow.decorView.setBackgroundColor(barArgb)
+                    val controller =
+                        WindowCompat.getInsetsController(activityWindow, view)
+                    controller.isAppearanceLightStatusBars = !darkTheme
+                    controller.isAppearanceLightNavigationBars = !darkTheme
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

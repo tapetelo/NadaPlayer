@@ -56,11 +56,15 @@ import com.tapetelo.nada.data.Playlist
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.data.SortMode
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
-import com.tapetelo.nada.ui.theme.NadaGold
 import com.tapetelo.nada.util.demoAccentColor
 import com.tapetelo.nada.util.formatDuration
 
-/** Album cover: Coil image for device songs, warm gradient tile for demo songs. */
+/**
+ * Album cover: Coil image for device songs, warm gradient tile for demo
+ * songs. Songs without album art (no URI, or the art fails to load)
+ * show a deliberate placeholder — a music-note icon on a warm themed
+ * tint — instead of an empty box.
+ */
 @Composable
 fun SongCover(
     song: Song,
@@ -87,14 +91,34 @@ fun SongCover(
             )
         }
     } else {
-        AsyncImage(
-            model = song.coverUri,
-            contentDescription = "Cover of ${song.album}",
+        Box(
             modifier = modifier
                 .clip(RoundedCornerShape(cornerRadius))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentScale = ContentScale.Crop
-        )
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                modifier = Modifier.fillMaxSize(0.45f)
+            )
+            if (song.coverUri != null) {
+                AsyncImage(
+                    model = song.coverUri,
+                    contentDescription = "Cover of ${song.album}",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
     }
 }
 
@@ -111,7 +135,10 @@ fun CoverImage(
             .clip(RoundedCornerShape(cornerRadius))
             .background(
                 Brush.linearGradient(
-                    listOf(NadaGold, NadaBurntOrange, Color(0xFF3A2412))
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.secondaryContainer
+                    )
                 )
             ),
         contentAlignment = Alignment.Center
@@ -119,7 +146,7 @@ fun CoverImage(
         Icon(
             imageVector = Icons.Filled.MusicNote,
             contentDescription = null,
-            tint = Color(0xFFF5E9D3),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
             modifier = Modifier.size(28.dp)
         )
         if (coverUri != null) {
@@ -201,7 +228,8 @@ fun SongRow(
             }
             DropdownMenu(
                 expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
+                onDismissRequest = { menuExpanded = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 DropdownMenuItem(
                     text = { Text("Play") },
@@ -280,7 +308,11 @@ fun SortMenu(
             Spacer(Modifier.width(6.dp))
             Text("Sort: ${current.label}")
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
             SortMode.values().forEach { mode ->
                 DropdownMenuItem(
                     text = { Text(mode.label) },

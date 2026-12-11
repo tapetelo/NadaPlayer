@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.map
 /** Theme choices offered in Settings. */
 enum class ThemeMode(val label: String, val description: String) {
     DARK("Dark", "Warm retro dark theme"),
-    LIGHT("Light", "Clean white theme"),
+    LIGHT("Light", "Warm cream retro theme"),
     SYSTEM("System", "Follow the device theme")
 }
 

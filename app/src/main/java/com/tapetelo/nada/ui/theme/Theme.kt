@@ -17,9 +17,13 @@ import androidx.compose.ui.unit.sp
 // Dark (default): warm retro vinyl — deep warm brown background, dark-brown
 // surfaces, cream text, amber + burnt-orange + gold accents.
 //
-// Light: clean white — white surfaces, near-black text, subtle warm-gray
-// variants, with the warm amber kept sparingly as the accent identity.
-// The vinyl record itself stays a black disc in both themes.
+// Light: warm cream retro — cream background (#FAF3E7), warm-white
+// cards, dark-brown text, amber + burnt-orange accents. The vinyl
+// record itself stays a black disc in both themes.
+//
+// Both schemes define the full surface-container scale explicitly.
+// Without it, Material 3 falls back to the baseline (lavender-tinted)
+// container colors, which showed up as a purple dropdown menu.
 // ---------------------------------------------------------------------------
 
 val NadaBackground = Color(0xFF17100B)
@@ -53,7 +57,20 @@ private val NadaDarkScheme = darkColorScheme(
     onSurface = NadaCream,
     surfaceVariant = NadaSurfaceVariant,
     onSurfaceVariant = NadaCreamMuted,
+    surfaceTint = NadaAmber,
+    inverseSurface = NadaCream,
+    inverseOnSurface = NadaSurface,
+    inversePrimary = Color(0xFF9C5F00),
     outline = NadaOutline,
+    outlineVariant = Color(0xFF4A3826),
+    scrim = Color(0xFF000000),
+    surfaceDim = NadaBackground,
+    surfaceBright = Color(0xFF453322),
+    surfaceContainerLowest = Color(0xFF120B06),
+    surfaceContainerLow = NadaBackgroundDeep,
+    surfaceContainer = NadaSurface,
+    surfaceContainerHigh = Color(0xFF36271A),
+    surfaceContainerHighest = Color(0xFF43301F),
     error = Color(0xFFFFB59D),
     onError = Color(0xFF4A1200)
 )
@@ -71,16 +88,30 @@ private val NadaLightScheme = lightColorScheme(
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFF3E2A8),
     onTertiaryContainer = Color(0xFF33260A),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF1C1B1A),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1C1B1A),
-    surfaceVariant = Color(0xFFF3EFE9),
-    onSurfaceVariant = Color(0xFF5F564C),
-    outline = Color(0xFFCFC6BA),
-    outlineVariant = Color(0xFFE6E0D8),
+    background = Color(0xFFFAF3E7),
+    onBackground = Color(0xFF2E2118),
+    surface = Color(0xFFFFF9EF),
+    onSurface = Color(0xFF2E2118),
+    surfaceVariant = Color(0xFFF3E7D3),
+    onSurfaceVariant = Color(0xFF6B5744),
+    surfaceTint = Color(0xFF9C5F00),
+    inverseSurface = Color(0xFF2E2118),
+    inverseOnSurface = Color(0xFFFAF3E7),
+    inversePrimary = NadaAmber,
+    outline = Color(0xFFB89B78),
+    outlineVariant = Color(0xFFE3D2B4),
+    scrim = Color(0xFF2E2118),
+    surfaceDim = Color(0xFFEFE0C8),
+    surfaceBright = Color(0xFFFFFDF7),
+    surfaceContainerLowest = Color(0xFFFFFDF7),
+    surfaceContainerLow = Color(0xFFFBF4E6),
+    surfaceContainer = Color(0xFFF7EBD7),
+    surfaceContainerHigh = Color(0xFFF1E2C8),
+    surfaceContainerHighest = Color(0xFFEAD9BC),
     error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF)
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B)
 )
 
 // Typography uses the device system font everywhere (FontFamily.Default),
@@ -151,8 +182,8 @@ private val NadaTypography = Typography(
 /**
  * Nada Player theme.
  *
- * [darkTheme] selects the warm retro dark scheme (default) or the clean
- * white light scheme. The caller resolves the user's Theme setting
+ * [darkTheme] selects the warm retro dark scheme (default) or the warm
+ * cream retro light scheme. The caller resolves the user's Theme setting
  * (Dark / Light / System) into this boolean.
  */
 @Composable

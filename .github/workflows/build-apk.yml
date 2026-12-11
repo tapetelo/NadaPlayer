@@ -86,12 +86,13 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.1.1:
-          - Fixed the equalizer turning off when leaving the equalizer screen. EQ settings (on/off, preset, band levels, bass boost, virtualizer) are now saved and restored automatically, and the EQ keeps running while music plays.
-          - Sidebar: tap the menu button (or swipe from the left edge) for Home, Songs, Albums, Artists, Folders, Playlists, Favorites, Equalizer, and Settings.
-          - Settings screen: theme Dark / Light / System (Light is a clean white theme; Dark keeps the warm retro look), an option to show or hide the bottom bar, and the default Now Playing artwork style (Vinyl or Cover).
-          - The app uses your device system font everywhere, and the app name shows as 'Nada Player'.
-          - Switching themes never interrupts playback or your queue.
+          What's new in v1.1.2:
+          - Fixed the black status and navigation bars in the Light theme: both bars now match the active theme (warm cream with dark icons in Light, warm dark with light icons in Dark), and they update instantly when you switch themes.
+          - The Light theme is redesigned as a warm cream retro theme: cream background, warm-white cards, dark-brown text, and amber accents. Menus and dialogs now use warm themed surfaces too.
+          - Folders moved to the sidebar only: the bottom bar now shows Home, Songs, Albums, Artists, and Playlists, while Folders stays fully available from the sidebar menu.
+          - Songs without album art now show a music-note placeholder on a warm tint instead of an empty box.
+
+          From v1.1.1: the equalizer stays on and its settings are saved automatically; sidebar with Favorites, Equalizer, and Settings; theme Dark / Light / System; optional bottom bar; device system font; app name 'Nada Player'.
 
           Features: local library (Songs / Albums / Artists / Folders / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, equalizer with bass boost, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played, plus 3 built-in demo tracks.
 

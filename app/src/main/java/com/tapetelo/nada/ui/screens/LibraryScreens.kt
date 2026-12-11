@@ -70,6 +70,7 @@ import com.tapetelo.nada.ui.components.PlaylistNameDialog
 import com.tapetelo.nada.ui.components.SearchField
 import com.tapetelo.nada.ui.components.SectionHeader
 import com.tapetelo.nada.ui.components.SongCard
+import com.tapetelo.nada.ui.components.SongCover
 import com.tapetelo.nada.ui.components.SongRow
 import com.tapetelo.nada.ui.components.SortMenu
 import com.tapetelo.nada.ui.components.TopMenuBar

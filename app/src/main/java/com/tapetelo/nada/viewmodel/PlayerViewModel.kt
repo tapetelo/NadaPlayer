@@ -1,0 +1,485 @@
+package com.tapetelo.nada.viewmodel
+
+import android.app.Application
+import android.content.ComponentName
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.tapetelo.nada.PlaybackService
+import com.tapetelo.nada.data.AlbumGroup
+import com.tapetelo.nada.data.ArtistGroup
+import com.tapetelo.nada.data.MusicRepository
+import com.tapetelo.nada.data.PlayHistory
+import com.tapetelo.nada.data.Playlist
+import com.tapetelo.nada.data.PlaylistSong
+import com.tapetelo.nada.data.Song
+import com.tapetelo.nada.data.SortMode
+import com.tapetelo.nada.data.filteredBy
+import com.tapetelo.nada.data.groupAlbums
+import com.tapetelo.nada.data.groupArtists
+import com.tapetelo.nada.data.sortedByMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Snapshot of playback state mirrored from the MediaController. */
+data class PlaybackState(
+    val isPlaying: Boolean = false,
+    val currentIndex: Int = -1,
+    val currentSongId: Long? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val playbackSpeed: Float = 1.0f,
+    val isBuffering: Boolean = false
+)
+
+/**
+ * Central state holder for NadaPlayer.
+ *
+ * - Library: songs / albums / artists from [MusicRepository], with search
+ *   and sort state.
+ * - Playback: a MediaController connected to [PlaybackService]; position is
+ *   polled every 500 ms while the controller is ready.
+ * - Favorites, playlists, and play history come from Room as Flows.
+ * - Sleep timer pauses playback when it reaches zero.
+ */
+class PlayerViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = MusicRepository(application)
+
+    // -----------------------------------------------------------------------
+    // Library state
+    // -----------------------------------------------------------------------
+
+    private val _allSongs = MutableStateFlow<List<Song>>(emptyList())
+    val allSongs: StateFlow<List<Song>> = _allSongs.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _sortMode = MutableStateFlow(SortMode.JUDUL)
+    val sortMode: StateFlow<SortMode> = _sortMode.asStateFlow()
+
+    /** Songs after search + sort, as shown in the Songs tab. */
+    val visibleSongs: StateFlow<List<Song>> =
+        combine(_allSongs, _searchQuery, _sortMode) { songs, query, mode ->
+            songs.filteredBy(query).sortedByMode(mode)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val albums: StateFlow<List<AlbumGroup>> = _allSongs
+        .map { it.groupAlbums() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val artists: StateFlow<List<ArtistGroup>> = _allSongs
+        .map { it.groupArtists() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val demoSongs: StateFlow<List<Song>> = _allSongs
+        .map { songs -> songs.filter { it.isDemo } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun songById(id: Long): Song? = _allSongs.value.firstOrNull { it.id == id }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setSortMode(mode: SortMode) {
+        _sortMode.value = mode
+    }
+
+    /** (Re)load the library from MediaStore + demo assets. */
+    fun loadLibrary() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _allSongs.value = repository.loadSongs()
+            _isLoading.value = false
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Favorites / playlists / history (Room)
+    // -----------------------------------------------------------------------
+
+    val favoriteIds: StateFlow<Set<Long>> = repository.observeFavorites()
+        .map { favorites -> favorites.map { it.songId }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val favoriteSongs: StateFlow<List<Song>> =
+        combine(_allSongs, favoriteIds) { songs, ids ->
+            songs.filter { it.id in ids }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun toggleFavorite(songId: Long) {
+        viewModelScope.launch {
+            if (songId in favoriteIds.value) {
+                repository.removeFavorite(songId)
+            } else {
+                repository.addFavorite(songId)
+            }
+        }
+    }
+
+    val playlists: StateFlow<List<Playlist>> = repository.observePlaylists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val playlistSongsFlow = repository.observePlaylistSongs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Songs of a playlist, in stored order. */
+    fun playlistSongs(playlistId: Long): StateFlow<List<Song>> =
+        combine(_allSongs, playlistSongsFlow) { songs, entries ->
+            entries.filter { it.playlistId == playlistId }
+                .sortedBy { it.position }
+                .mapNotNull { entry -> songs.firstOrNull { it.id == entry.songId } }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Number of songs per playlist id. */
+    val playlistCounts: StateFlow<Map<Long, Int>> = playlistSongsFlow
+        .map { entries: List<PlaylistSong> ->
+            entries.groupingBy { it.playlistId }.eachCount()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun createPlaylist(name: String, onCreated: (Long) -> Unit = {}) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val id = repository.createPlaylist(name)
+            onCreated(id)
+        }
+    }
+
+    fun renamePlaylist(playlist: Playlist, newName: String) {
+        if (newName.isBlank()) return
+        viewModelScope.launch { repository.renamePlaylist(playlist, newName) }
+    }
+
+    fun deletePlaylist(playlistId: Long) {
+        viewModelScope.launch { repository.deletePlaylist(playlistId) }
+    }
+
+    fun addToPlaylist(playlistId: Long, songId: Long) {
+        viewModelScope.launch { repository.addToPlaylist(playlistId, songId) }
+    }
+
+    fun removeFromPlaylist(playlistId: Long, songId: Long) {
+        viewModelScope.launch { repository.removeFromPlaylist(playlistId, songId) }
+    }
+
+    val history: StateFlow<List<PlayHistory>> = repository.observeHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Most recently played songs (newest first). */
+    val recentlyPlayed: StateFlow<List<Song>> =
+        combine(_allSongs, history) { songs, hist ->
+            hist.sortedByDescending { it.lastPlayedAt }
+                .mapNotNull { entry -> songs.firstOrNull { it.id == entry.songId } }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Most played songs (highest play count first). */
+    val mostPlayed: StateFlow<List<Song>> =
+        combine(_allSongs, history) { songs, hist ->
+            hist.sortedByDescending { it.playCount }
+                .mapNotNull { entry -> songs.firstOrNull { it.id == entry.songId } }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun playCountOf(songId: Long): Int =
+        history.value.firstOrNull { it.songId == songId }?.playCount ?: 0
+
+    fun clearHistory() {
+        viewModelScope.launch { repository.clearHistory() }
+    }
+
+    // -----------------------------------------------------------------------
+    // Playback (MediaController)
+    // -----------------------------------------------------------------------
+
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+
+    private val _playbackState = MutableStateFlow(PlaybackState())
+    val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
+
+    private val _queue = MutableStateFlow<List<Song>>(emptyList())
+    val queue: StateFlow<List<Song>> = _queue.asStateFlow()
+
+    val currentSong: StateFlow<Song?> =
+        combine(_queue, _playbackState) { queue, state ->
+            queue.getOrNull(state.currentIndex)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _playbackState.value = _playbackState.value.copy(isPlaying = isPlaying)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val player = controller ?: return
+            val songId = mediaItem?.mediaId?.toLongOrNull()
+            _playbackState.value = _playbackState.value.copy(
+                currentIndex = player.currentMediaItemIndex,
+                currentSongId = songId,
+                positionMs = 0L,
+                durationMs = player.duration.coerceAtLeast(0L)
+            )
+            if (songId != null) {
+                viewModelScope.launch { repository.recordPlay(songId) }
+            }
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            _playbackState.value = _playbackState.value.copy(repeatMode = repeatMode)
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            _playbackState.value =
+                _playbackState.value.copy(shuffleEnabled = shuffleModeEnabled)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            _playbackState.value = _playbackState.value.copy(
+                isBuffering = playbackState == Player.STATE_BUFFERING
+            )
+        }
+
+        override fun onPlaybackParametersChanged(
+            playbackParameters: androidx.media3.common.PlaybackParameters
+        ) {
+            _playbackState.value =
+                _playbackState.value.copy(playbackSpeed = playbackParameters.speed)
+        }
+    }
+
+    init {
+        loadLibrary()
+        connectController()
+        startPositionPolling()
+    }
+
+    private fun connectController() {
+        val app = getApplication<Application>()
+        val sessionToken = SessionToken(
+            app,
+            ComponentName(app, PlaybackService::class.java)
+        )
+        val future = MediaController.Builder(app, sessionToken).buildAsync()
+        controllerFuture = future
+        future.addListener(
+            {
+                try {
+                    val mediaController = future.get()
+                    controller = mediaController
+                    mediaController.addListener(playerListener)
+                    syncFromController()
+                } catch (_: Exception) {
+                    controller = null
+                }
+            },
+            ContextCompat.getMainExecutor(app)
+        )
+    }
+
+    private fun syncFromController() {
+        val player = controller ?: return
+        _playbackState.value = PlaybackState(
+            isPlaying = player.isPlaying,
+            currentIndex = player.currentMediaItemIndex,
+            currentSongId = player.currentMediaItem?.mediaId?.toLongOrNull(),
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            durationMs = player.duration.coerceAtLeast(0L),
+            shuffleEnabled = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode,
+            playbackSpeed = player.playbackParameters.speed,
+            isBuffering = player.playbackState == Player.STATE_BUFFERING
+        )
+    }
+
+    /** Poll position/duration every 500 ms while the controller is ready. */
+    private fun startPositionPolling() {
+        viewModelScope.launch {
+            while (true) {
+                delay(500L)
+                val player = controller ?: continue
+                val duration = player.duration
+                _playbackState.value = _playbackState.value.copy(
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    durationMs = if (duration > 0L) duration
+                    else _playbackState.value.durationMs,
+                    currentIndex = player.currentMediaItemIndex,
+                    isPlaying = player.isPlaying
+                )
+            }
+        }
+    }
+
+    private fun songToMediaItem(song: Song): MediaItem =
+        MediaItem.Builder()
+            .setUri(song.mediaUri)
+            .setMediaId(song.id.toString())
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(song.title)
+                    .setArtist(song.artist)
+                    .setAlbumTitle(song.album)
+                    .setArtworkUri(song.coverUri)
+                    .build()
+            )
+            .build()
+
+    /**
+     * Play [songs] as the new queue, starting at [startIndex].
+     * When [shuffle] is true, shuffle mode is enabled before playback.
+     */
+    fun playSongs(songs: List<Song>, startIndex: Int, shuffle: Boolean = false) {
+        if (songs.isEmpty()) return
+        val player = controller ?: return
+        val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
+        _queue.value = songs
+        val items = songs.map { songToMediaItem(it) }
+        player.shuffleModeEnabled = shuffle
+        player.setMediaItems(items, safeIndex, 0L)
+        player.prepare()
+        player.play()
+        _playbackState.value = _playbackState.value.copy(
+            currentIndex = safeIndex,
+            currentSongId = songs[safeIndex].id,
+            shuffleEnabled = shuffle,
+            positionMs = 0L,
+            durationMs = songs[safeIndex].durationMs
+        )
+    }
+
+    /** Play [song] within the context of [contextList] (defaults to visible list). */
+    fun playSong(song: Song, contextList: List<Song> = visibleSongs.value) {
+        val list = contextList.ifEmpty { listOf(song) }
+        val index = list.indexOfFirst { it.id == song.id }
+        playSongs(list, if (index >= 0) index else 0)
+    }
+
+    fun togglePlayPause() {
+        val player = controller ?: return
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
+    fun pause() {
+        controller?.pause()
+    }
+
+    fun next() {
+        controller?.seekToNextMediaItem()
+    }
+
+    fun previous() {
+        val player = controller ?: return
+        // Restart the song if we are more than 3 seconds in, else go back.
+        if (player.currentPosition > 3_000L) {
+            player.seekTo(0L)
+        } else {
+            player.seekToPreviousMediaItem()
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        controller?.seekTo(positionMs.coerceAtLeast(0L))
+        _playbackState.value = _playbackState.value.copy(positionMs = positionMs)
+    }
+
+    fun jumpToQueueIndex(index: Int) {
+        val player = controller ?: return
+        if (index !in _queue.value.indices) return
+        player.seekTo(index, 0L)
+        player.play()
+    }
+
+    /** Insert [song] right after the current item ("Play next"). */
+    fun playNext(song: Song) {
+        val player = controller ?: return
+        if (_queue.value.isEmpty()) {
+            playSongs(listOf(song), 0)
+            return
+        }
+        val insertAt = (player.currentMediaItemIndex + 1).coerceAtMost(_queue.value.size)
+        val newQueue = _queue.value.toMutableList().apply { add(insertAt, song) }
+        _queue.value = newQueue
+        player.addMediaItem(insertAt, songToMediaItem(song))
+    }
+
+    fun toggleShuffle() {
+        val player = controller ?: return
+        player.shuffleModeEnabled = !player.shuffleModeEnabled
+    }
+
+    /** Cycle repeat: off -> all -> one -> off. */
+    fun cycleRepeat() {
+        val player = controller ?: return
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    /** Set playback speed, clamped to 0.5x..2.0x. */
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        controller?.setPlaybackSpeed(clamped)
+        _playbackState.value = _playbackState.value.copy(playbackSpeed = clamped)
+    }
+
+    // -----------------------------------------------------------------------
+    // Sleep timer
+    // -----------------------------------------------------------------------
+
+    private var sleepJob: Job? = null
+
+    private val _sleepTimerRemainingSec = MutableStateFlow<Long?>(null)
+    val sleepTimerRemainingSec: StateFlow<Long?> = _sleepTimerRemainingSec.asStateFlow()
+
+    /** Pause playback after [minutes]. Pass 0 or call cancel to stop. */
+    fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        if (minutes <= 0) return
+        var remaining = minutes * 60L
+        _sleepTimerRemainingSec.value = remaining
+        sleepJob = viewModelScope.launch {
+            while (remaining > 0L) {
+                delay(1_000L)
+                remaining -= 1L
+                _sleepTimerRemainingSec.value = remaining
+            }
+            controller?.pause()
+            _sleepTimerRemainingSec.value = null
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        _sleepTimerRemainingSec.value = null
+    }
+
+    override fun onCleared() {
+        controller?.removeListener(playerListener)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controller = null
+        super.onCleared()
+    }
+}

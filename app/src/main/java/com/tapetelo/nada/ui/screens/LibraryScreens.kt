@@ -1,0 +1,782 @@
+package com.tapetelo.nada.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tapetelo.nada.data.Playlist
+import com.tapetelo.nada.data.Song
+import com.tapetelo.nada.ui.components.CoverImage
+import com.tapetelo.nada.ui.components.EmptyState
+import com.tapetelo.nada.ui.components.PlaylistNameDialog
+import com.tapetelo.nada.ui.components.SearchField
+import com.tapetelo.nada.ui.components.SectionHeader
+import com.tapetelo.nada.ui.components.SongCard
+import com.tapetelo.nada.ui.components.SongRow
+import com.tapetelo.nada.ui.components.SortMenu
+import com.tapetelo.nada.ui.theme.NadaAmber
+import com.tapetelo.nada.util.formatCountAndDuration
+import com.tapetelo.nada.viewmodel.PlayerViewModel
+
+// ---------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------
+
+@Composable
+fun HomeScreen(
+    viewModel: PlayerViewModel,
+    onSongClick: (Song, List<Song>) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
+    val mostPlayed by viewModel.mostPlayed.collectAsState()
+    val demoSongs by viewModel.demoSongs.collectAsState()
+    val favoriteSongs by viewModel.favoriteSongs.collectAsState()
+    val allSongs by viewModel.allSongs.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val playback by viewModel.playbackState.collectAsState()
+
+    if (isLoading) {
+        LoadingBox(modifier)
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        item {
+            Column {
+                Text(
+                    text = "NadaPlayer",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontFamily = FontFamily.Serif,
+                    color = NadaAmber
+                )
+                Text(
+                    text = "Warm tunes, spinning vinyl.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (recentlyPlayed.isNotEmpty()) {
+            item { SectionHeader(title = "Recently played") }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recentlyPlayed.take(12), key = { it.id }) { song ->
+                        SongCard(song = song, onClick = { onSongClick(song, recentlyPlayed) })
+                    }
+                }
+            }
+        }
+
+        if (mostPlayed.isNotEmpty()) {
+            item { SectionHeader(title = "Most played") }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(mostPlayed.take(12), key = { it.id }) { song ->
+                        SongCard(song = song, onClick = { onSongClick(song, mostPlayed) })
+                    }
+                }
+            }
+        }
+
+        if (favoriteSongs.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Favorites",
+                    action = {
+                        Icon(
+                            Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = NadaAmber
+                        )
+                    }
+                )
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(favoriteSongs.take(12), key = { it.id }) { song ->
+                        SongCard(song = song, onClick = { onSongClick(song, favoriteSongs) })
+                    }
+                }
+            }
+        }
+
+        item { SectionHeader(title = "Demo") }
+        item {
+            Text(
+                text = "Built-in demo tracks — press play and watch the vinyl spin.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        items(demoSongs, key = { it.id }) { song ->
+            SongRow(
+                song = song,
+                isFavorite = song.id in favoriteIds,
+                isCurrent = song.id == playback.currentSongId,
+                onClick = { onSongClick(song, demoSongs) },
+                onToggleFavorite = { viewModel.toggleFavorite(song.id) },
+                onPlayNext = { viewModel.playNext(song) },
+                onAddToPlaylist = { onAddToPlaylist(song) }
+            )
+        }
+
+        if (allSongs.none { !it.isDemo }) {
+            item {
+                EmptyState(
+                    title = "No songs found on this device yet",
+                    message = "Add music files to your device storage, or enjoy the demo tracks above. If you denied the audio permission, grant it to see your library."
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Songs
+// ---------------------------------------------------------------------------
+
+@Composable
+fun SongsScreen(
+    viewModel: PlayerViewModel,
+    onSongClick: (Song, List<Song>) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val songs by viewModel.visibleSongs.collectAsState()
+    val query by viewModel.searchQuery.collectAsState()
+    val sortMode by viewModel.sortMode.collectAsState()
+    val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val playback by viewModel.playbackState.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            SectionHeader(title = "Songs")
+            Spacer(Modifier.height(10.dp))
+            SearchField(query = query, onQueryChange = { viewModel.setSearchQuery(it) })
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${songs.size} songs",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SortMenu(current = sortMode, onSelect = { viewModel.setSortMode(it) })
+            }
+        }
+        if (isLoading) {
+            LoadingBox(Modifier.fillMaxSize())
+        } else if (songs.isEmpty()) {
+            EmptyState(
+                title = "No songs found",
+                message = if (query.isBlank())
+                    "No music was found on this device. Try the demo tracks on the Home tab."
+                else
+                    "Nothing matches \"$query\". Try a different search."
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(songs, key = { it.id }) { song ->
+                    SongRow(
+                        song = song,
+                        isFavorite = song.id in favoriteIds,
+                        isCurrent = song.id == playback.currentSongId,
+                        onClick = { onSongClick(song, songs) },
+                        onToggleFavorite = { viewModel.toggleFavorite(song.id) },
+                        onPlayNext = { viewModel.playNext(song) },
+                        onAddToPlaylist = { onAddToPlaylist(song) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Albums
+// ---------------------------------------------------------------------------
+
+@Composable
+fun AlbumsScreen(
+    viewModel: PlayerViewModel,
+    onAlbumClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val albums by viewModel.albums.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            SectionHeader(title = "Albums")
+        }
+        if (isLoading) {
+            LoadingBox(Modifier.fillMaxSize())
+        } else if (albums.isEmpty()) {
+            EmptyState(
+                title = "No albums found",
+                message = "Albums from your device library will appear here."
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(albums, key = { it.name }) { album ->
+                    Card(
+                        modifier = Modifier.clickable { onAlbumClick(album.name) },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            CoverImage(
+                                coverUri = album.coverUri,
+                                contentDescription = "Cover of ${album.name}",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = album.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${album.artist} • ${album.songs.size} songs",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Artists
+// ---------------------------------------------------------------------------
+
+@Composable
+fun ArtistsScreen(
+    viewModel: PlayerViewModel,
+    onArtistClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val artists by viewModel.artists.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            SectionHeader(title = "Artists")
+        }
+        if (isLoading) {
+            LoadingBox(Modifier.fillMaxSize())
+        } else if (artists.isEmpty()) {
+            EmptyState(
+                title = "No artists found",
+                message = "Artists from your device library will appear here."
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(artists, key = { it.name }) { artist ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onArtistClick(artist.name) },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CoverImage(
+                                coverUri = artist.coverUri,
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp),
+                                cornerRadius = 28.dp
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = artist.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${artist.albumCount} albums • ${artist.songs.size} songs",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.Filled.PlayArrow,
+                                contentDescription = "Play ${artist.name}",
+                                tint = NadaAmber
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Playlists
+// ---------------------------------------------------------------------------
+
+@Composable
+fun PlaylistsScreen(
+    viewModel: PlayerViewModel,
+    onPlaylistClick: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val playlists by viewModel.playlists.collectAsState()
+    val counts by viewModel.playlistCounts.collectAsState()
+    val favoriteSongs by viewModel.favoriteSongs.collectAsState()
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                SectionHeader(title = "Playlists")
+            }
+            Button(onClick = { showCreateDialog = true }) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("New playlist")
+            }
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = NadaAmber,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Favorites",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "${favoriteSongs.size} songs",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (favoriteSongs.isNotEmpty()) {
+                            IconButton(
+                                onClick = { viewModel.playSongs(favoriteSongs, 0) }
+                            ) {
+                                Icon(
+                                    Icons.Filled.PlayArrow,
+                                    contentDescription = "Play favorites",
+                                    tint = NadaAmber
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (playlists.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = "No playlists yet",
+                        message = "Tap \"New playlist\" to create your first one, then add songs from the song menu."
+                    )
+                }
+            } else {
+                items(playlists, key = { it.id }) { playlist ->
+                    PlaylistRow(
+                        playlist = playlist,
+                        songCount = counts[playlist.id] ?: 0,
+                        onClick = { onPlaylistClick(playlist.id) },
+                        onDelete = { viewModel.deletePlaylist(playlist.id) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCreateDialog) {
+        PlaylistNameDialog(
+            title = "New playlist",
+            confirmLabel = "Create",
+            onDismiss = { showCreateDialog = false },
+            onConfirm = { name ->
+                viewModel.createPlaylist(name)
+                showCreateDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun PlaylistRow(
+    playlist: Playlist,
+    songCount: Int,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.QueueMusic,
+                contentDescription = null,
+                tint = NadaAmber,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = playlist.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$songCount songs",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = "Delete playlist ${playlist.name}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Detail (album / artist / playlist)
+// ---------------------------------------------------------------------------
+
+@Composable
+fun SongListDetailScreen(
+    title: String,
+    subtitle: String,
+    songs: List<Song>,
+    coverUri: Any?,
+    viewModel: PlayerViewModel,
+    onBack: () -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onRemoveFromPlaylist: ((Song) -> Unit)? = null,
+    onRenamePlaylist: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val playback by viewModel.playbackState.collectAsState()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontFamily = FontFamily.Serif,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (onRenamePlaylist != null) {
+                IconButton(onClick = onRenamePlaylist) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Rename playlist")
+                }
+            }
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CoverImage(
+                        coverUri = coverUri,
+                        contentDescription = "Cover of $title",
+                        modifier = Modifier.size(96.dp),
+                        cornerRadius = 16.dp
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontFamily = FontFamily.Serif,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = formatCountAndDuration(
+                                songs.size,
+                                songs.sumOf { it.durationMs }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { viewModel.playSongs(songs, 0) },
+                        enabled = songs.isNotEmpty()
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (songs.isNotEmpty()) {
+                                viewModel.playSongs(
+                                    songs,
+                                    songs.indices.random(),
+                                    shuffle = true
+                                )
+                            }
+                        },
+                        enabled = songs.isNotEmpty()
+                    ) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle")
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (songs.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = "Nothing here yet",
+                        message = "Songs you add will show up in this list."
+                    )
+                }
+            } else {
+                items(songs, key = { it.id }) { song ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            SongRow(
+                                song = song,
+                                isFavorite = song.id in favoriteIds,
+                                isCurrent = song.id == playback.currentSongId,
+                                onClick = { viewModel.playSong(song, songs) },
+                                onToggleFavorite = { viewModel.toggleFavorite(song.id) },
+                                onPlayNext = { viewModel.playNext(song) },
+                                onAddToPlaylist = { onAddToPlaylist(song) }
+                            )
+                        }
+                        if (onRemoveFromPlaylist != null) {
+                            IconButton(onClick = { onRemoveFromPlaylist(song) }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "Remove ${song.title} from playlist",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlaylistDetailScreen(
+    playlistId: Long,
+    viewModel: PlayerViewModel,
+    onBack: () -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val playlists by viewModel.playlists.collectAsState()
+    val playlist = playlists.firstOrNull { it.id == playlistId }
+    val songs by viewModel.playlistSongs(playlistId).collectAsState()
+    var showRenameDialog by remember { mutableStateOf(false) }
+
+    if (playlist == null) {
+        EmptyState(
+            title = "Playlist not found",
+            message = "This playlist may have been deleted.",
+            modifier = modifier
+        )
+        return
+    }
+
+    SongListDetailScreen(
+        title = playlist.name,
+        subtitle = "Playlist",
+        songs = songs,
+        coverUri = songs.firstOrNull()?.coverUri,
+        viewModel = viewModel,
+        onBack = onBack,
+        onAddToPlaylist = onAddToPlaylist,
+        onRemoveFromPlaylist = { song ->
+            viewModel.removeFromPlaylist(playlistId, song.id)
+        },
+        onRenamePlaylist = { showRenameDialog = true },
+        modifier = modifier
+    )
+
+    if (showRenameDialog) {
+        PlaylistNameDialog(
+            title = "Rename playlist",
+            confirmLabel = "Save",
+            initialName = playlist.name,
+            onDismiss = { showRenameDialog = false },
+            onConfirm = { name ->
+                viewModel.renamePlaylist(playlist, name)
+                showRenameDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun LoadingBox(modifier: Modifier = Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = NadaAmber)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Loading your music…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

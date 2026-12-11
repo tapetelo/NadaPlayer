@@ -315,10 +315,6 @@ fun NadaApp(viewModel: PlayerViewModel) {
     }
 
     fun requestDelete(song: Song) {
-        if (song.isDemo) {
-            toast("Demo tracks can't be deleted")
-            return
-        }
         songToDelete = song
     }
 

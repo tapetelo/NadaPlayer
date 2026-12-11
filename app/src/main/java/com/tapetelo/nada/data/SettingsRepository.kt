@@ -24,11 +24,20 @@ enum class NowPlayingStyle(val label: String, val description: String) {
     COVER("Cover", "Square album cover")
 }
 
+/** Tab keys shown in the bottom bar before the user customizes them. */
+val DefaultBottomBarTabs: List<String> =
+    listOf("HOME", "SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS")
+
 /** Persisted user settings (Settings screen). */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val showBottomBar: Boolean = true,
-    val nowPlayingStyle: NowPlayingStyle = NowPlayingStyle.VINYL
+    val nowPlayingStyle: NowPlayingStyle = NowPlayingStyle.VINYL,
+    /**
+     * Ordered keys (NadaTab names) of the tabs shown in the bottom bar,
+     * chosen on the Tab bar settings screen. 2–5 entries.
+     */
+    val bottomBarTabs: List<String> = DefaultBottomBarTabs
 )
 
 /**
@@ -69,7 +78,13 @@ class SettingsRepository(context: Context) {
             showBottomBar = prefs[KEY_SHOW_BOTTOM_BAR] ?: true,
             nowPlayingStyle = prefs[KEY_NOW_PLAYING_STYLE]
                 ?.let { name -> NowPlayingStyle.entries.firstOrNull { it.name == name } }
-                ?: NowPlayingStyle.VINYL
+                ?: NowPlayingStyle.VINYL,
+            bottomBarTabs = prefs[KEY_BOTTOM_BAR_TABS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: DefaultBottomBarTabs
         )
     }
 
@@ -83,6 +98,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setNowPlayingStyle(style: NowPlayingStyle) {
         dataStore.edit { it[KEY_NOW_PLAYING_STYLE] = style.name }
+    }
+
+    suspend fun setBottomBarTabs(tabKeys: List<String>) {
+        dataStore.edit { it[KEY_BOTTOM_BAR_TABS] = tabKeys.joinToString(",") }
     }
 
     // -----------------------------------------------------------------------
@@ -120,6 +139,7 @@ class SettingsRepository(context: Context) {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_SHOW_BOTTOM_BAR = booleanPreferencesKey("show_bottom_bar")
         val KEY_NOW_PLAYING_STYLE = stringPreferencesKey("now_playing_style")
+        val KEY_BOTTOM_BAR_TABS = stringPreferencesKey("bottom_bar_tabs")
         val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val KEY_EQ_PRESET = intPreferencesKey("eq_preset")
         val KEY_EQ_BANDS = stringPreferencesKey("eq_band_levels")

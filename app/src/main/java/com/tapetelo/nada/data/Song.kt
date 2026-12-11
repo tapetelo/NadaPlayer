@@ -25,7 +25,9 @@ data class Song(
     val dateAdded: Long,
     val isDemo: Boolean,
     /** Folder lagu (path relatif MediaStore, mis. "Music/Download"). Demo = "Demo". */
-    val folderPath: String = ""
+    val folderPath: String = "",
+    /** Genre dari MediaStore (tabel Genres / kolom GENRE). Kosong = tidak ada data genre. */
+    val genre: String = ""
 ) {
     /** Nama folder untuk ditampilkan (segmen terakhir path). */
     val folderName: String
@@ -102,6 +104,15 @@ data class ArtistGroup(
     val coverUri: Uri? get() = songs.firstOrNull()?.coverUri
 }
 
+/** Grup genre untuk tab Genres. */
+data class GenreGroup(
+    val name: String,
+    val songs: List<Song>
+) {
+    val coverUri: Uri? get() = songs.firstOrNull()?.coverUri
+    val totalDurationMs: Long get() = songs.sumOf { it.durationMs }
+}
+
 /** Mode pengurutan daftar lagu. */
 enum class SortMode(val label: String) {
     JUDUL("Title"),
@@ -120,7 +131,7 @@ fun List<Song>.sortedByMode(mode: SortMode): List<Song> = when (mode) {
     SortMode.DURASI -> sortedByDescending { it.durationMs }
 }
 
-/** Saring lagu berdasarkan kata kunci (judul, artis, atau album). */
+/** Saring lagu berdasarkan kata kunci (judul, artis, album, folder, genre). */
 fun List<Song>.filteredBy(query: String): List<Song> {
     val q = query.trim().lowercase()
     if (q.isEmpty()) return this
@@ -129,7 +140,8 @@ fun List<Song>.filteredBy(query: String): List<Song> {
             it.artist.lowercase().contains(q) ||
             it.album.lowercase().contains(q) ||
             it.folderName.lowercase().contains(q) ||
-            it.folderDisplayPath.lowercase().contains(q)
+            it.folderDisplayPath.lowercase().contains(q) ||
+            it.genre.lowercase().contains(q)
     }
 }
 
@@ -173,3 +185,33 @@ fun List<Song>.groupFolders(): List<FolderGroup> =
             compareBy<FolderGroup> { it.name.lowercase() }
                 .thenBy { it.displayPath.lowercase() }
         )
+
+/**
+ * Kelompokkan lagu per genre.
+ *
+ * Bila tidak ada satu pun lagu dengan data genre, hasilnya kosong
+ * (layar Genres menampilkan empty state). Bila sebagian lagu punya
+ * genre, lagu tanpa genre dikumpulkan sebagai "Unknown genre"
+ * (di urutan terakhir).
+ */
+fun List<Song>.groupGenres(): List<GenreGroup> {
+    val withGenre = filter { it.genre.cleanMeta("").isNotEmpty() }
+    if (withGenre.isEmpty()) return emptyList()
+    val groups = withGenre
+        .groupBy { it.genre.cleanMeta("Unknown genre") }
+        .map { (name, songs) ->
+            GenreGroup(name = name, songs = songs.sortedByMode(SortMode.JUDUL))
+        }
+        .sortedBy { it.name.lowercase() }
+        .toMutableList()
+    val withoutGenre = filter { it.genre.cleanMeta("").isEmpty() }
+    if (withoutGenre.isNotEmpty()) {
+        groups.add(
+            GenreGroup(
+                name = "Unknown genre",
+                songs = withoutGenre.sortedByMode(SortMode.JUDUL)
+            )
+        )
+    }
+    return groups
+}

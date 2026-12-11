@@ -21,14 +21,19 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
@@ -44,6 +49,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tapetelo.nada.data.FolderGroup
+import com.tapetelo.nada.data.GenreGroup
 import com.tapetelo.nada.data.Playlist
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.ui.components.CoverImage
@@ -993,6 +1000,258 @@ fun PlaylistDetailScreen(
                 showRenameDialog = false
             }
         )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Genres
+// ---------------------------------------------------------------------------
+
+@Composable
+fun GenresScreen(
+    viewModel: PlayerViewModel,
+    onGenreClick: (String) -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val genres by viewModel.genres.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    var query by remember { mutableStateOf("") }
+
+    val visibleGenres = if (query.isBlank()) {
+        genres
+    } else {
+        val q = query.trim().lowercase()
+        genres.filter { it.name.lowercase().contains(q) }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            TopMenuBar(title = "Genres", onMenuClick = onMenuClick)
+            Spacer(Modifier.height(10.dp))
+            SearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search genres"
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${visibleGenres.size} genres",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (isLoading) {
+            LoadingBox(Modifier.fillMaxSize())
+        } else if (visibleGenres.isEmpty()) {
+            EmptyState(
+                title = "No genres found",
+                message = if (query.isBlank())
+                    "No genres found in your music files"
+                else
+                    "Nothing matches \"$query\". Try a different search."
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(visibleGenres, key = { it.name }) { genre ->
+                    GenreRow(
+                        genre = genre,
+                        onClick = { onGenreClick(genre.name) },
+                        onPlayAll = { viewModel.playSongs(genre.songs, 0) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreRow(
+    genre: GenreGroup,
+    onClick: () -> Unit,
+    onPlayAll: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Category,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = genre.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = formatCountAndDuration(
+                        genre.songs.size,
+                        genre.totalDurationMs
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onPlayAll) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = "Play all songs in ${genre.name}",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Queue (play queue)
+// ---------------------------------------------------------------------------
+
+/**
+ * Full play-queue screen: tap a song to jump to it, remove single
+ * songs, or clear the whole queue (the playing song keeps playing).
+ * Uses the same queue state as the Now Playing queue sheet.
+ */
+@Composable
+fun QueueScreen(
+    viewModel: PlayerViewModel,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val queue by viewModel.queue.collectAsState()
+    val playback by viewModel.playbackState.collectAsState()
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(playback.currentIndex, queue.size) {
+        if (playback.currentIndex in queue.indices) {
+            listState.animateScrollToItem(playback.currentIndex)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            TopMenuBar(
+                title = "Queue",
+                onMenuClick = onMenuClick,
+                action = {
+                    if (queue.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.clearQueue() }) {
+                            Text("Clear")
+                        }
+                    }
+                }
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${queue.size} songs in queue",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (queue.isEmpty()) {
+            EmptyState(
+                title = "Queue is empty",
+                message = "Play a song and it will show up here."
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                itemsIndexed(
+                    queue,
+                    key = { index, song -> "${song.id}-$index" }
+                ) { index, song ->
+                    val isActive = index == playback.currentIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isActive)
+                                    MaterialTheme.colorScheme.primaryContainer
+                                        .copy(alpha = 0.5f)
+                                else
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+                            )
+                            .clickable { viewModel.jumpToQueueIndex(index) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(30.dp)
+                        )
+                        SongCover(song = song, modifier = Modifier.size(46.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = song.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isActive)
+                                    MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = song.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (isActive) {
+                            Icon(
+                                Icons.Filled.GraphicEq,
+                                contentDescription = "Now playing",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.removeFromQueue(index) }
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Remove ${song.title} from queue",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

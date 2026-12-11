@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -75,16 +77,22 @@ import com.tapetelo.nada.ui.components.AddToPlaylistDialog
 import com.tapetelo.nada.ui.components.SongCover
 import com.tapetelo.nada.ui.nowplaying.EqualizerSheet
 import com.tapetelo.nada.ui.nowplaying.NowPlayingScreen
+import com.tapetelo.nada.data.DefaultBottomBarTabs
 import com.tapetelo.nada.ui.screens.AlbumsScreen
 import com.tapetelo.nada.ui.screens.ArtistsScreen
 import com.tapetelo.nada.ui.screens.FavoritesScreen
 import com.tapetelo.nada.ui.screens.FoldersScreen
+import com.tapetelo.nada.ui.screens.GenresScreen
 import com.tapetelo.nada.ui.screens.HomeScreen
+import com.tapetelo.nada.ui.screens.MAX_BOTTOM_BAR_TABS
+import com.tapetelo.nada.ui.screens.MIN_BOTTOM_BAR_TABS
 import com.tapetelo.nada.ui.screens.PlaylistDetailScreen
 import com.tapetelo.nada.ui.screens.PlaylistsScreen
+import com.tapetelo.nada.ui.screens.QueueScreen
 import com.tapetelo.nada.ui.screens.SettingsScreen
 import com.tapetelo.nada.ui.screens.SongListDetailScreen
 import com.tapetelo.nada.ui.screens.SongsScreen
+import com.tapetelo.nada.ui.screens.TabBarSettingsScreen
 import com.tapetelo.nada.viewmodel.PlayerViewModel
 import kotlinx.coroutines.launch
 
@@ -94,22 +102,42 @@ enum class NadaTab(val label: String, val icon: ImageVector) {
     ALBUMS("Albums", Icons.Filled.Album),
     ARTISTS("Artists", Icons.Filled.Person),
     FOLDERS("Folders", Icons.Filled.Folder),
-    PLAYLISTS("Playlists", Icons.Filled.PlaylistPlay)
+    PLAYLISTS("Playlists", Icons.Filled.PlaylistPlay),
+    FAVORITES("Favorites", Icons.Filled.Favorite),
+    GENRES("Genres", Icons.Filled.Category),
+    QUEUE("Queue", Icons.Filled.QueueMusic)
 }
 
 /**
- * Tabs shown in the bottom navigation bar. Folders is intentionally
- * sidebar-only: it stays fully available from the navigation drawer,
- * and while it (or a folder detail) is open no bottom-bar item is
- * highlighted, because selection requires an exact tab match.
+ * Tabs shown in the sidebar (drawer), in order. Home, Albums, Artists,
+ * and Playlists live in the bottom bar (or its customization) instead.
  */
-private val BottomBarTabs = listOf(
-    NadaTab.HOME,
+private val DrawerTabs = listOf(
     NadaTab.SONGS,
-    NadaTab.ALBUMS,
-    NadaTab.ARTISTS,
-    NadaTab.PLAYLISTS
+    NadaTab.FOLDERS,
+    NadaTab.GENRES,
+    NadaTab.FAVORITES,
+    NadaTab.QUEUE
 )
+
+/**
+ * Resolve persisted bottom-bar tab keys to tabs: unknown keys are
+ * dropped, duplicates removed, at most [MAX_BOTTOM_BAR_TABS] kept.
+ * Falls back to the defaults when fewer than [MIN_BOTTOM_BAR_TABS]
+ * valid tabs remain.
+ */
+private fun List<String>.toBottomBarTabs(): List<NadaTab> {
+    val tabs = mapNotNull { key ->
+        NadaTab.entries.firstOrNull { it.name == key }
+    }.distinct().take(MAX_BOTTOM_BAR_TABS)
+    return if (tabs.size >= MIN_BOTTOM_BAR_TABS) {
+        tabs
+    } else {
+        DefaultBottomBarTabs.mapNotNull { key ->
+            NadaTab.entries.firstOrNull { it.name == key }
+        }
+    }
+}
 
 /**
  * Root composable: a modal navigation drawer (sidebar) plus state-based
@@ -126,9 +154,10 @@ fun NadaApp(viewModel: PlayerViewModel) {
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedFolderPath by remember { mutableStateOf<String?>(null) }
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
-    var showFavorites by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showTabBarSettings by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var songForPlaylist by remember { mutableStateOf<Song?>(null) }
@@ -143,6 +172,11 @@ fun NadaApp(viewModel: PlayerViewModel) {
     val albums by viewModel.albums.collectAsState()
     val artists by viewModel.artists.collectAsState()
     val folders by viewModel.folders.collectAsState()
+    val genres by viewModel.genres.collectAsState()
+
+    val bottomBarTabs = remember(settings.bottomBarTabs) {
+        settings.bottomBarTabs.toBottomBarTabs()
+    }
 
     fun showMessage(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
@@ -156,6 +190,7 @@ fun NadaApp(viewModel: PlayerViewModel) {
         selectedAlbum = null
         selectedArtist = null
         selectedFolderPath = null
+        selectedGenre = null
         selectedPlaylistId = null
     }
 
@@ -170,21 +205,24 @@ fun NadaApp(viewModel: PlayerViewModel) {
     fun selectTab(tab: NadaTab) {
         selectedTab = tab
         clearDetails()
-        showFavorites = false
         showSettings = false
+        showTabBarSettings = false
         closeDrawer()
     }
 
     val hasDetail = selectedAlbum != null || selectedArtist != null ||
-        selectedFolderPath != null || selectedPlaylistId != null
+        selectedFolderPath != null || selectedGenre != null ||
+        selectedPlaylistId != null
 
     BackHandler(enabled = showNowPlaying) { showNowPlaying = false }
-    BackHandler(enabled = !showNowPlaying && showSettings) { showSettings = false }
-    BackHandler(enabled = !showNowPlaying && !showSettings && showFavorites) {
-        showFavorites = false
+    BackHandler(enabled = !showNowPlaying && showTabBarSettings) {
+        showTabBarSettings = false
+    }
+    BackHandler(enabled = !showNowPlaying && !showTabBarSettings && showSettings) {
+        showSettings = false
     }
     BackHandler(
-        enabled = !showNowPlaying && !showSettings && !showFavorites && hasDetail
+        enabled = !showNowPlaying && !showTabBarSettings && !showSettings && hasDetail
     ) {
         clearDetails()
     }
@@ -198,21 +236,15 @@ fun NadaApp(viewModel: PlayerViewModel) {
             NadaDrawerContent(
                 selectedTab = selectedTab,
                 hasDetail = hasDetail,
-                showFavorites = showFavorites,
-                showSettings = showSettings,
+                showSettings = showSettings || showTabBarSettings,
                 onSelectTab = ::selectTab,
-                onFavoritesClick = {
-                    showFavorites = true
-                    showSettings = false
-                    clearDetails()
-                    closeDrawer()
-                },
                 onEqualizerClick = {
                     closeDrawer()
                     showEqualizer = true
                 },
                 onSettingsClick = {
                     showSettings = true
+                    showTabBarSettings = false
                     closeDrawer()
                 }
             )
@@ -237,10 +269,11 @@ fun NadaApp(viewModel: PlayerViewModel) {
                             NavigationBar(
                                 containerColor = MaterialTheme.colorScheme.surface
                             ) {
-                                BottomBarTabs.forEach { tab ->
+                                bottomBarTabs.forEach { tab ->
                                     NavigationBarItem(
                                         selected = selectedTab == tab &&
-                                            !hasDetail && !showFavorites && !showSettings,
+                                            !hasDetail && !showSettings &&
+                                            !showTabBarSettings,
                                         onClick = { selectTab(tab) },
                                         icon = {
                                             Icon(tab.icon, contentDescription = tab.label)
@@ -274,17 +307,21 @@ fun NadaApp(viewModel: PlayerViewModel) {
                     val albumName = selectedAlbum
                     val artistName = selectedArtist
                     val folderPath = selectedFolderPath
+                    val genreName = selectedGenre
                     val playlistId = selectedPlaylistId
                     when {
+                        showTabBarSettings -> TabBarSettingsScreen(
+                            initialTabs = bottomBarTabs,
+                            onSave = { tabs ->
+                                viewModel.setBottomBarTabs(tabs.map { it.name })
+                                showTabBarSettings = false
+                            },
+                            onBack = { showTabBarSettings = false }
+                        )
                         showSettings -> SettingsScreen(
                             viewModel = viewModel,
-                            onBack = { showSettings = false }
-                        )
-                        showFavorites -> FavoritesScreen(
-                            viewModel = viewModel,
-                            onSongClick = ::onSongClick,
-                            onAddToPlaylist = { songForPlaylist = it },
-                            onMenuClick = ::openDrawer
+                            onBack = { showSettings = false },
+                            onTabBarClick = { showTabBarSettings = true }
                         )
                         albumName != null -> {
                             val album = albums.firstOrNull { it.name == albumName }
@@ -319,6 +356,18 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 coverUri = folder?.coverUri,
                                 viewModel = viewModel,
                                 onBack = { selectedFolderPath = null },
+                                onAddToPlaylist = { songForPlaylist = it }
+                            )
+                        }
+                        genreName != null -> {
+                            val genre = genres.firstOrNull { it.name == genreName }
+                            SongListDetailScreen(
+                                title = genreName,
+                                subtitle = "Genre",
+                                songs = genre?.songs ?: emptyList(),
+                                coverUri = genre?.coverUri,
+                                viewModel = viewModel,
+                                onBack = { selectedGenre = null },
                                 onAddToPlaylist = { songForPlaylist = it }
                             )
                         }
@@ -361,6 +410,21 @@ fun NadaApp(viewModel: PlayerViewModel) {
                             NadaTab.PLAYLISTS -> PlaylistsScreen(
                                 viewModel = viewModel,
                                 onPlaylistClick = { selectedPlaylistId = it },
+                                onMenuClick = ::openDrawer
+                            )
+                            NadaTab.FAVORITES -> FavoritesScreen(
+                                viewModel = viewModel,
+                                onSongClick = ::onSongClick,
+                                onAddToPlaylist = { songForPlaylist = it },
+                                onMenuClick = ::openDrawer
+                            )
+                            NadaTab.GENRES -> GenresScreen(
+                                viewModel = viewModel,
+                                onGenreClick = { selectedGenre = it },
+                                onMenuClick = ::openDrawer
+                            )
+                            NadaTab.QUEUE -> QueueScreen(
+                                viewModel = viewModel,
                                 onMenuClick = ::openDrawer
                             )
                         }
@@ -410,15 +474,19 @@ fun NadaApp(viewModel: PlayerViewModel) {
     }
 }
 
-/** Sidebar content: app header, navigation items, version footer. */
+/**
+ * Sidebar content: app header, navigation items, version footer.
+ *
+ * Drawer entries: Songs, Folders, Genres, Favorites, Queue, then
+ * Equalizer and Settings. Home, Albums, Artists, and Playlists are
+ * reached from the bottom bar instead.
+ */
 @Composable
 private fun NadaDrawerContent(
     selectedTab: NadaTab,
     hasDetail: Boolean,
-    showFavorites: Boolean,
     showSettings: Boolean,
     onSelectTab: (NadaTab) -> Unit,
-    onFavoritesClick: () -> Unit,
     onEqualizerClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
@@ -482,26 +550,16 @@ private fun NadaDrawerContent(
 
             Spacer(Modifier.height(20.dp))
 
-            NadaTab.entries.forEach { tab ->
+            DrawerTabs.forEach { tab ->
                 NavigationDrawerItem(
                     label = { Text(tab.label) },
-                    selected = selectedTab == tab && !hasDetail &&
-                        !showFavorites && !showSettings,
+                    selected = selectedTab == tab && !hasDetail && !showSettings,
                     onClick = { onSelectTab(tab) },
                     icon = { Icon(tab.icon, contentDescription = tab.label) },
                     colors = itemColors,
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
             }
-
-            NavigationDrawerItem(
-                label = { Text("Favorites") },
-                selected = showFavorites && !showSettings,
-                onClick = onFavoritesClick,
-                icon = { Icon(Icons.Filled.Favorite, contentDescription = "Favorites") },
-                colors = itemColors,
-                modifier = Modifier.padding(vertical = 2.dp)
-            )
 
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

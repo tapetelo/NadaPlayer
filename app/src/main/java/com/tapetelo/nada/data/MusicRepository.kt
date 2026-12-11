@@ -26,8 +26,67 @@ class MusicRepository(context: Context) {
 
     /** Muat semua lagu dari MediaStore + lagu demo. */
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
-        val deviceSongs = queryDeviceSongs()
+        val genreBySongId = queryGenreBySongId()
+        val deviceSongs = queryDeviceSongs().map { song ->
+            val genre = genreBySongId[song.id]
+                ?: song.genre.takeIf { it.isNotBlank() }
+                ?: ""
+            if (genre == song.genre) song else song.copy(genre = genre)
+        }
         deviceSongs + demoSongs()
+    }
+
+    /**
+     * Peta songId -> nama genre dari tabel MediaStore.Audio.Genres
+     * beserta members-nya. Bila perangkat tidak menyediakan data genre
+     * (atau query gagal), hasilnya kosong dan kolom GENRE per lagu
+     * (API 30+) dipakai sebagai cadangan di [queryDeviceSongs].
+     */
+    private fun queryGenreBySongId(): Map<Long, String> {
+        val result = mutableMapOf<Long, String>()
+        try {
+            val genresUri = MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI
+            val genreProjection = arrayOf(
+                MediaStore.Audio.Genres._ID,
+                MediaStore.Audio.Genres.NAME
+            )
+            appContext.contentResolver.query(
+                genresUri, genreProjection, null, null, null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Genres._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Genres.NAME)
+                while (cursor.moveToNext()) {
+                    val genreId = cursor.getLong(idCol)
+                    val genreName = cursor.getString(nameCol).cleanMeta("")
+                    if (genreName.isEmpty()) continue
+                    val membersUri = MediaStore.Audio.Genres.Members
+                        .getContentUri("external", genreId)
+                    try {
+                        appContext.contentResolver.query(
+                            membersUri,
+                            arrayOf(MediaStore.Audio.Genres.Members.AUDIO_ID),
+                            null, null, null
+                        )?.use { members ->
+                            val audioIdCol = members.getColumnIndexOrThrow(
+                                MediaStore.Audio.Genres.Members.AUDIO_ID
+                            )
+                            while (members.moveToNext()) {
+                                val audioId = members.getLong(audioIdCol)
+                                // Genre pertama yang ditemukan menang.
+                                if (audioId !in result) {
+                                    result[audioId] = genreName
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Genre ini dilewati; genre lain tetap diproses.
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        return result
     }
 
     private fun queryDeviceSongs(): List<Song> {
@@ -44,6 +103,9 @@ class MusicRepository(context: Context) {
             add(MediaStore.Audio.Media.DATE_ADDED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 add(MediaStore.Audio.Media.RELATIVE_PATH)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.Audio.Media.GENRE)
             }
         }.toTypedArray()
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} = 1"
@@ -62,6 +124,11 @@ class MusicRepository(context: Context) {
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
                 val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else {
+                    -1
+                }
+                val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
                 } else {
                     -1
                 }
@@ -87,7 +154,12 @@ class MusicRepository(context: Context) {
                             dataPath = dataPath,
                             dateAdded = cursor.getLong(dateCol),
                             isDemo = false,
-                            folderPath = deriveFolderPath(relativePath, dataPath)
+                            folderPath = deriveFolderPath(relativePath, dataPath),
+                            genre = if (genreCol >= 0) {
+                                cursor.getString(genreCol).cleanMeta("")
+                            } else {
+                                ""
+                            }
                         )
                     )
                 }
@@ -148,7 +220,8 @@ class MusicRepository(context: Context) {
                 dataPath = null,
                 dateAdded = 0L,
                 isDemo = true,
-                folderPath = "Demo"
+                folderPath = "Demo",
+                genre = "Demo"
             )
         }
 

@@ -19,6 +19,7 @@ import com.tapetelo.nada.data.NowPlayingStyle
 import com.tapetelo.nada.data.SettingsRepository
 import com.tapetelo.nada.data.ThemeMode
 import com.tapetelo.nada.data.FolderGroup
+import com.tapetelo.nada.data.GenreGroup
 import com.tapetelo.nada.data.MusicRepository
 import com.tapetelo.nada.data.PlayHistory
 import com.tapetelo.nada.data.Playlist
@@ -29,6 +30,7 @@ import com.tapetelo.nada.data.filteredBy
 import com.tapetelo.nada.data.groupAlbums
 import com.tapetelo.nada.data.groupArtists
 import com.tapetelo.nada.data.groupFolders
+import com.tapetelo.nada.data.groupGenres
 import com.tapetelo.nada.data.sortedByMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -88,6 +90,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settingsRepository.setNowPlayingStyle(style) }
     }
 
+    /** Save the customized bottom-bar tabs (Tab bar settings screen). */
+    fun setBottomBarTabs(tabKeys: List<String>) {
+        viewModelScope.launch { settingsRepository.setBottomBarTabs(tabKeys) }
+    }
+
     // -----------------------------------------------------------------------
     // Library state
     // -----------------------------------------------------------------------
@@ -120,6 +127,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     val folders: StateFlow<List<FolderGroup>> = _allSongs
         .map { it.groupFolders() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val genres: StateFlow<List<GenreGroup>> = _allSongs
+        .map { it.groupGenres() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val demoSongs: StateFlow<List<Song>> = _allSongs
@@ -437,6 +448,50 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (index !in _queue.value.indices) return
         player.seekTo(index, 0L)
         player.play()
+    }
+
+    /** Remove the queue item at [index]. Removing the playing song advances playback. */
+    fun removeFromQueue(index: Int) {
+        val player = controller ?: return
+        if (index !in _queue.value.indices) return
+        val newQueue = _queue.value.toMutableList().apply { removeAt(index) }
+        _queue.value = newQueue
+        player.removeMediaItem(index)
+        _playbackState.value = _playbackState.value.copy(
+            currentIndex = player.currentMediaItemIndex,
+            currentSongId = player.currentMediaItem?.mediaId?.toLongOrNull()
+        )
+    }
+
+    /**
+     * Clear the queue. The song that is playing keeps playing: it becomes
+     * the only remaining item. With nothing playing, the queue empties.
+     */
+    fun clearQueue() {
+        val player = controller ?: return
+        val currentIndex = player.currentMediaItemIndex
+        val current = _queue.value.getOrNull(currentIndex)
+        if (current == null) {
+            _queue.value = emptyList()
+            player.clearMediaItems()
+            _playbackState.value = _playbackState.value.copy(
+                currentIndex = -1,
+                currentSongId = null
+            )
+            return
+        }
+        val count = player.mediaItemCount
+        if (currentIndex + 1 < count) {
+            player.removeMediaItems(currentIndex + 1, count)
+        }
+        if (currentIndex > 0) {
+            player.removeMediaItems(0, currentIndex)
+        }
+        _queue.value = listOf(current)
+        _playbackState.value = _playbackState.value.copy(
+            currentIndex = 0,
+            currentSongId = current.id
+        )
     }
 
     /** Insert [song] right after the current item ("Play next"). */

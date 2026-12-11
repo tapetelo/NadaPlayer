@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,6 +49,7 @@ import com.tapetelo.nada.viewmodel.PlayerViewModel
 fun SettingsScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
+    onTabBarClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsState()
@@ -124,7 +126,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Show the Home / Songs / Albums bar at the bottom. " +
+                            text = "Show the tab bar at the bottom. " +
                                 "Turn it off to navigate with the sidebar only.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -133,6 +135,35 @@ fun SettingsScreen(
                     Switch(
                         checked = settings.showBottomBar,
                         onCheckedChange = { viewModel.setShowBottomBar(it) }
+                    )
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onTabBarClick() }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tab bar",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Choose and reorder the bottom tabs " +
+                                "(${settings.bottomBarTabs.size} shown).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "Customize tab bar",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

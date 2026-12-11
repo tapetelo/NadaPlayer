@@ -86,15 +86,16 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.1.2:
-          - Fixed the black status and navigation bars in the Light theme: both bars now match the active theme (warm cream with dark icons in Light, warm dark with light icons in Dark), and they update instantly when you switch themes.
-          - The Light theme is redesigned as a warm cream retro theme: cream background, warm-white cards, dark-brown text, and amber accents. Menus and dialogs now use warm themed surfaces too.
-          - Folders moved to the sidebar only: the bottom bar now shows Home, Songs, Albums, Artists, and Playlists, while Folders stays fully available from the sidebar menu.
-          - Songs without album art now show a music-note placeholder on a warm tint instead of an empty box.
+          What's new in v1.2.0:
+          - Customizable tab bar: open Settings → Tab bar to choose which tabs sit at the bottom (2 to 5 of Home, Songs, Albums, Artists, Playlists, Folders, Favorites, Genres, Queue). Drag the handle to reorder, tap − to hide a tab and + to show it again, then Save — your layout is remembered.
+          - New Genres category: browse your library by genre, with Play all and Shuffle per genre.
+          - New Queue screen: see the full play queue, tap a song to jump to it, remove single songs, or clear the queue while the current song keeps playing.
+          - Slimmer Now Playing seek bar with a round thumb, still easy to drag or tap.
+          - Streamlined sidebar: Songs, Folders, Genres, Favorites, Queue, Equalizer, and Settings.
 
-          From v1.1.1: the equalizer stays on and its settings are saved automatically; sidebar with Favorites, Equalizer, and Settings; theme Dark / Light / System; optional bottom bar; device system font; app name 'Nada Player'.
+          From v1.1.2: status and navigation bars match the theme; warm cream retro Light theme; Folders in the sidebar; the equalizer stays on and its settings are saved automatically; theme Dark / Light / System; optional bottom bar; device system font; app name 'Nada Player'.
 
-          Features: local library (Songs / Albums / Artists / Folders / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, equalizer with bass boost, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played, plus 3 built-in demo tracks.
+          Features: local library (Songs / Albums / Artists / Folders / Genres / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, equalizer with bass boost, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played, plus 3 built-in demo tracks.
 
           Install: download the APK below, allow 'Install unknown apps' for your browser/file manager, then open the APK. It installs over earlier versions and keeps your playlists, favorites, and settings. Requires Android 8.0 (API 26) or newer. Verify with the .sha256 file if you like."
           gh release create "$TAG" "$OUT_APK" "$OUT_APK.sha256" --title "Nada Player $TAG" --notes "$NOTES" || \

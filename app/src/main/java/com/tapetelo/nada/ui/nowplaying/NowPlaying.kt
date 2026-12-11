@@ -9,10 +9,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,8 +52,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -341,27 +342,22 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(4.dp))
 
-            // Seek bar
+            // Seek bar: slim 4 dp track with a round thumb.
             var scrubbing by remember { mutableStateOf(false) }
             var scrubValue by remember { mutableFloatStateOf(0f) }
             val duration = playback.durationMs.coerceAtLeast(1L)
             val sliderValue = if (scrubbing) scrubValue
             else playback.positionMs.toFloat() / duration.toFloat()
-            Slider(
-                value = sliderValue.coerceIn(0f, 1f),
-                onValueChange = {
+            SlimSeekBar(
+                fraction = sliderValue.coerceIn(0f, 1f),
+                onScrub = { fraction ->
                     scrubbing = true
-                    scrubValue = it
+                    scrubValue = fraction
                 },
-                onValueChangeFinished = {
+                onScrubFinished = {
                     viewModel.seekTo((scrubValue * duration.toFloat()).toLong())
                     scrubbing = false
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
                 modifier = Modifier.fillMaxWidth()
             )
             Row(
@@ -501,6 +497,80 @@ fun NowPlayingScreen(
     }
     if (showSleepTimer) {
         SleepTimerSheet(viewModel = viewModel, onDismiss = { showSleepTimer = false })
+    }
+}
+
+/**
+ * Slim seek bar: a 4 dp rounded track with a round 16 dp thumb.
+ *
+ * The touch area stays 28 dp tall so dragging and tapping remain
+ * comfortable even though the visible track is thin. Colors follow
+ * the theme (amber accent, dimmed inactive track) in both the dark
+ * warm theme and the warm cream light theme.
+ */
+@Composable
+private fun SlimSeekBar(
+    fraction: Float,
+    onScrub: (Float) -> Unit,
+    onScrubFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    BoxWithConstraints(
+        modifier = modifier
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onScrub((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
+                    onScrubFinished()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        onScrub(
+                            (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        )
+                    },
+                    onDragEnd = { onScrubFinished() },
+                    onDragCancel = { onScrubFinished() },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        onScrub(
+                            (change.position.x / size.width.toFloat())
+                                .coerceIn(0f, 1f)
+                        )
+                    }
+                )
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Inactive track.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        // Active track.
+        Box(
+            modifier = Modifier
+                .width(maxWidth * clamped)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        // Round thumb.
+        Box(
+            modifier = Modifier
+                .offset(x = (maxWidth * clamped - 8.dp).coerceAtLeast(0.dp))
+                .size(16.dp)
+                .shadow(3.dp, CircleShape)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+        )
     }
 }
 

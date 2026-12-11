@@ -54,16 +54,11 @@ object LrcParser {
     }
 
     /**
-     * Load lyrics for [song]:
-     * - demo songs use built-in sample lyrics,
-     * - device songs look for a `.lrc` file next to the audio file
-     *   (same path with the extension replaced).
+     * Load lyrics for [song] from a `.lrc` file next to the audio
+     * file (same path with the extension replaced).
      * Returns null when no lyrics are found or the file cannot be read.
      */
     suspend fun loadForSong(song: Song): List<LrcLine>? = withContext(Dispatchers.IO) {
-        if (song.isDemo) {
-            return@withContext demoLyrics(song.id)?.let { parse(it) }
-        }
         val path = song.dataPath ?: return@withContext null
         val lrcPath = path.substringBeforeLast('.', path) + ".lrc"
         try {
@@ -76,38 +71,4 @@ object LrcParser {
         }
     }
 
-    private fun demoLyrics(songId: Long): String? = when (songId) {
-        -1L -> """
-            [00:00.00]Twilight falls so slowly
-            [00:04.00]On a glowing horizon
-            [00:08.00]A little tune is playing
-            [00:12.00]Bringing feelings home
-            [00:16.00]Stars begin to sparkle
-            [00:20.00]In the quiet evening sky
-            [00:24.00]Listen, this is our melody
-            [00:28.00]Spinning on and on
-            [00:32.00]As the twilight says goodbye
-        """.trimIndent()
-        -2L -> """
-            [00:00.00]Morning comes to greet us
-            [00:04.00]Little steps are starting
-            [00:08.00]Dew upon the leaves
-            [00:12.00]Shining in the sunlight
-            [00:16.00]Come on, walk with me
-            [00:20.00]This day belongs to us
-            [00:24.00]The morning tune is singing
-            [00:28.00]With every step we take
-        """.trimIndent()
-        -3L -> """
-            [00:00.00]Raindrops on the window
-            [00:04.00]Tapping out a rhythm
-            [00:08.00]Warm coffee on the table
-            [00:12.00]And my favorite song
-            [00:16.00]Let the rain tell stories
-            [00:20.00]Of a distant longing
-            [00:24.00]The melody keeps playing
-            [00:28.00]Until the rain is gone
-        """.trimIndent()
-        else -> null
-    }
 }

@@ -7,8 +7,7 @@ import android.net.Uri
  * Model lagu NadaPlayer.
  *
  * [uri] adalah URI yang bisa diputar ExoPlayer:
- * - lagu perangkat: "content://media/external/audio/media/<id>"
- * - lagu demo     : "asset:///demo1.wav" (didukung ExoPlayer)
+ * "content://media/external/audio/media/<id>"
  *
  * [dataPath] adalah path file asli (kolom DATA MediaStore) bila tersedia,
  * dipakai untuk mencari file lirik .lrc di samping file musik.
@@ -23,31 +22,24 @@ data class Song(
     val uri: String,
     val dataPath: String?,
     val dateAdded: Long,
-    val isDemo: Boolean,
-    /** Folder lagu (path relatif MediaStore, mis. "Music/Download"). Demo = "Demo". */
+    /** Folder lagu (path relatif MediaStore, mis. "Music/Download"). */
     val folderPath: String = "",
     /** Genre dari MediaStore (tabel Genres / kolom GENRE). Kosong = tidak ada data genre. */
     val genre: String = ""
 ) {
     /** Nama folder untuk ditampilkan (segmen terakhir path). */
     val folderName: String
-        get() = when {
-            isDemo -> "Demo"
-            folderPath.isBlank() -> "Internal storage"
-            else -> folderPath.trim('/').substringAfterLast('/').ifBlank { "Internal storage" }
-        }
+        get() = if (folderPath.isBlank()) "Internal storage"
+        else folderPath.trim('/').substringAfterLast('/').ifBlank { "Internal storage" }
 
     /** Path folder untuk subjudul daftar folder. */
     val folderDisplayPath: String
-        get() = when {
-            isDemo -> "Built-in demo tracks"
-            folderPath.isBlank() -> "Internal storage"
-            else -> folderPath.trim('/')
-        }
+        get() = if (folderPath.isBlank()) "Internal storage"
+        else folderPath.trim('/')
 
-    /** URI sampul album dari MediaStore, null untuk lagu demo. */
+    /** URI sampul album dari MediaStore, null bila tidak ada album. */
     val coverUri: Uri?
-        get() = if (isDemo || albumId <= 0L) null
+        get() = if (albumId <= 0L) null
         else ContentUris.withAppendedId(ALBUM_ART_BASE_URI, albumId)
 
     /** URI siap pakai untuk ExoPlayer / Coil. */
@@ -72,7 +64,7 @@ data class AlbumGroup(
 
 /** Grup folder untuk tab Folders. */
 data class FolderGroup(
-    /** Kunci unik folder (path ternormalisasi, atau "Demo"). */
+    /** Kunci unik folder (path ternormalisasi). */
     val path: String,
     val name: String,
     val displayPath: String,
@@ -145,7 +137,7 @@ fun List<Song>.filteredBy(query: String): List<Song> {
     }
 }
 
-/** Kelompokkan lagu per album (nama album sebagai kunci agar demo menyatu). */
+/** Kelompokkan lagu per album (nama album sebagai kunci). */
 fun List<Song>.groupAlbums(): List<AlbumGroup> =
     groupBy { it.album.cleanMeta("Unknown album") }
         .map { (name, songs) ->
@@ -169,9 +161,7 @@ fun List<Song>.groupArtists(): List<ArtistGroup> =
 
 /** Kelompokkan lagu per folder, urut berdasarkan nama folder. */
 fun List<Song>.groupFolders(): List<FolderGroup> =
-    groupBy { song ->
-        if (song.isDemo) "Demo" else song.folderPath.trim('/').ifBlank { "" }
-    }
+    groupBy { song -> song.folderPath.trim('/').ifBlank { "" } }
         .map { (path, songs) ->
             val first = songs.first()
             FolderGroup(

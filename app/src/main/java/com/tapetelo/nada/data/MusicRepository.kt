@@ -2,7 +2,6 @@ package com.tapetelo.nada.data
 
 import android.content.ContentUris
 import android.content.Context
-import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +11,6 @@ import kotlinx.coroutines.withContext
 /**
  * Sumber data NadaPlayer:
  * - pustaka musik perangkat via MediaStore,
- * - lagu demo dari assets (selalu tersedia, walau izin audio ditolak),
  * - favorit / playlist / riwayat via Room (diekspos sebagai Flow).
  */
 class MusicRepository(context: Context) {
@@ -24,16 +22,15 @@ class MusicRepository(context: Context) {
     // Pustaka perangkat
     // -----------------------------------------------------------------------
 
-    /** Muat semua lagu dari MediaStore + lagu demo. */
+    /** Muat semua lagu dari MediaStore. */
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
         val genreBySongId = queryGenreBySongId()
-        val deviceSongs = queryDeviceSongs().map { song ->
+        queryDeviceSongs().map { song ->
             val genre = genreBySongId[song.id]
                 ?: song.genre.takeIf { it.isNotBlank() }
                 ?: ""
             if (genre == song.genre) song else song.copy(genre = genre)
         }
-        deviceSongs + demoSongs()
     }
 
     /**
@@ -153,7 +150,6 @@ class MusicRepository(context: Context) {
                             uri = ContentUris.withAppendedId(collection, id).toString(),
                             dataPath = dataPath,
                             dateAdded = cursor.getLong(dateCol),
-                            isDemo = false,
                             folderPath = deriveFolderPath(relativePath, dataPath),
                             genre = if (genreCol >= 0) {
                                 cursor.getString(genreCol).cleanMeta("")
@@ -165,8 +161,7 @@ class MusicRepository(context: Context) {
                 }
             }
         } catch (_: SecurityException) {
-            // Izin audio belum diberikan — pustaka perangkat kosong,
-            // lagu demo tetap tersedia.
+            // Izin audio belum diberikan — pustaka perangkat kosong.
             return emptyList()
         } catch (_: Exception) {
             return emptyList()
@@ -192,57 +187,6 @@ class MusicRepository(context: Context) {
             normalized.substring(markerIndex + internalMarker.length).trim('/')
         } else {
             normalized.trim('/')
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    // Lagu demo (assets)
-    // -----------------------------------------------------------------------
-
-    private data class DemoDef(val file: String, val title: String, val fallbackMs: Long)
-
-    private val demoDefs = listOf(
-        DemoDef("demo1.wav", "Demo — Sunset Tune", 36_000L),
-        DemoDef("demo2.wav", "Demo — Morning Steps", 38_000L),
-        DemoDef("demo3.wav", "Demo — Gentle Rain", 34_000L)
-    )
-
-    private fun demoSongs(): List<Song> =
-        demoDefs.mapIndexed { index, def ->
-            Song(
-                id = -(index + 1).toLong(),
-                title = def.title,
-                artist = "Nada Player",
-                album = "Demo",
-                albumId = 0L,
-                durationMs = readAssetDurationMs(def.file) ?: def.fallbackMs,
-                uri = "asset:///${def.file}",
-                dataPath = null,
-                dateAdded = 0L,
-                isDemo = true,
-                folderPath = "Demo",
-                genre = "Demo"
-            )
-        }
-
-    /** Baca durasi file asset via MediaMetadataRetriever; null bila gagal. */
-    private fun readAssetDurationMs(fileName: String): Long? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            appContext.assets.openFd(fileName).use { afd ->
-                retriever.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            }
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull()
-                ?.takeIf { it > 0L }
-        } catch (_: Exception) {
-            null
-        } finally {
-            try {
-                retriever.release()
-            } catch (_: Exception) {
-                // abaikan
-            }
         }
     }
 
@@ -321,5 +265,16 @@ class MusicRepository(context: Context) {
         db.favoriteDao().delete(songId)
         db.playlistDao().deleteSongEverywhere(songId)
         db.playHistoryDao().delete(songId)
+    }
+
+    /**
+     * Bersihkan sisa lagu bawaan versi lama (id negatif) dari
+     * favorit, playlist, dan riwayat, agar pembaruan ke versi tanpa
+     * tidak meninggalkan referensi menggantung.
+     */
+    suspend fun cleanupLegacyReferences() {
+        db.favoriteDao().deleteNegativeSongIds()
+        db.playlistDao().deleteNegativeSongIds()
+        db.playHistoryDao().deleteNegativeSongIds()
     }
 }

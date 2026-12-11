@@ -33,17 +33,24 @@ fun formatCountAndDuration(count: Int, totalMs: Long): String {
     return "$count songs • $durText"
 }
 
-/** Warna aksen demo (gradien) berdasarkan id lagu demo. */
-fun demoAccentColor(song: Song): Color = when (song.id) {
-    -1L -> Color(0xFFFF8A5B)
-    -2L -> Color(0xFFC9A227)
-    -3L -> Color(0xFFD96C33)
-    else -> Color(0xFFE8A33D)
+/**
+ * Warna aksen hangat untuk lagu tanpa sampul, dipilih stabil dari
+ * id lagu agar tiap lagu konsisten warnanya.
+ */
+fun placeholderAccentColor(song: Song): Color {
+    val palette = listOf(
+        Color(0xFFFF8A5B),
+        Color(0xFFC9A227),
+        Color(0xFFD96C33),
+        Color(0xFFE8A33D)
+    )
+    val index = ((song.id % palette.size) + palette.size) % palette.size
+    return palette[index.toInt()]
 }
 
 /**
  * Ekstrak warna dominan/vibrant dari sampul album memakai Palette.
- * Mengembalikan null bila sampul tidak tersedia (mis. lagu demo).
+ * Mengembalikan null bila sampul tidak tersedia.
  */
 suspend fun extractCoverColor(context: Context, song: Song): Color? =
     withContext(Dispatchers.IO) {

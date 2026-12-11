@@ -43,7 +43,9 @@ jobs:
           echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --stacktrace 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease 2>&1 | tee build.log
 
       - name: Verify APK signature and badging
         run: |
@@ -100,7 +102,7 @@ jobs:
             echo "### Build failed — last 80 lines"
             echo ""
             echo '```'
-            if [ -f build.log ]; then tail -n 120 build.log; else echo "build.log not found"; ls -la; fi
+            if [ -f build.log ]; then grep -n -E "^e: |error:|What went wrong|FAILED|Could not|Unresolved|Type mismatch|Cannot infer|No value passed|does not|is not|Missing" build.log | head -n 120; echo "---TAIL---"; tail -n 60 build.log; else echo "build.log not found"; ls -la; fi
             echo '```'
             echo ""
             echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

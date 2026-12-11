@@ -7,13 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateBottomPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,8 +78,6 @@ private fun NadaSheet(
         // controls below scroll, and the last control can always be
         // scrolled fully into view above the navigation bar.
         val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
-        val navBarBottomPadding =
-            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -112,7 +107,9 @@ private fun NadaSheet(
                     .padding(horizontal = 20.dp)
             ) {
                 content()
-                Spacer(Modifier.height(24.dp + navBarBottomPadding))
+                // Breathing room plus the navigation-bar inset, inside the
+                // scrollable area so the last control clears the bar.
+                Spacer(Modifier.navigationBarsPadding().height(24.dp))
             }
         }
     }

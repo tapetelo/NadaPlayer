@@ -62,6 +62,10 @@ interface FavoriteDao {
 
     @Query("DELETE FROM favorites WHERE songId = :songId")
     suspend fun delete(songId: Long)
+
+    /** Hapus sisa lagu bawaan versi lama (id negatif). */
+    @Query("DELETE FROM favorites WHERE songId < 0")
+    suspend fun deleteNegativeSongIds()
 }
 
 @Dao
@@ -93,6 +97,10 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_songs WHERE songId = :songId")
     suspend fun deleteSongEverywhere(songId: Long)
 
+    /** Hapus sisa lagu bawaan versi lama (id negatif). */
+    @Query("DELETE FROM playlist_songs WHERE songId < 0")
+    suspend fun deleteNegativeSongIds()
+
     @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_songs WHERE playlistId = :playlistId")
     suspend fun maxPosition(playlistId: Long): Int
 }
@@ -113,6 +121,10 @@ interface PlayHistoryDao {
 
     @Query("DELETE FROM play_history WHERE songId = :songId")
     suspend fun delete(songId: Long)
+
+    /** Hapus sisa lagu bawaan versi lama (id negatif). */
+    @Query("DELETE FROM play_history WHERE songId < 0")
+    suspend fun deleteNegativeSongIds()
 }
 
 // ---------------------------------------------------------------------------

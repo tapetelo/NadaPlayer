@@ -89,13 +89,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import com.tapetelo.nada.audio.VisualizerTap
 import com.tapetelo.nada.data.NowPlayingStyle
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.ui.theme.NadaAmber
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
 import com.tapetelo.nada.ui.theme.NadaCream
 import com.tapetelo.nada.ui.theme.NadaGold
-import com.tapetelo.nada.util.demoAccentColor
+import com.tapetelo.nada.util.placeholderAccentColor
 import com.tapetelo.nada.util.extractCoverColor
 import com.tapetelo.nada.util.formatDuration
 import com.tapetelo.nada.util.warmTint
@@ -125,6 +126,14 @@ fun NowPlayingScreen(
 ) {
     val song by viewModel.currentSong.collectAsState()
     val playback by viewModel.playbackState.collectAsState()
+    // Real bass level from the audio tap, gently smoothed so the
+    // vinyl glow breathes with the music instead of flickering.
+    val bassLevel by VisualizerTap.bassLevel.collectAsState()
+    val bassPulse by animateFloatAsState(
+        targetValue = if (playback.isPlaying) bassLevel else 0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "bassPulse"
+    )
     val favoriteIds by viewModel.favoriteIds.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val context = LocalContext.current
@@ -144,7 +153,7 @@ fun NowPlayingScreen(
         coverColor = if (current != null) extractCoverColor(context, current) else null
     }
     val warmAccent = coverColor?.let { warmTint(it) }
-        ?: song?.let { demoAccentColor(it) }
+        ?: song?.let { placeholderAccentColor(it) }
         ?: NadaAmber
 
     // Report how light the gradient is at the top and bottom edges so
@@ -286,29 +295,25 @@ fun NowPlayingScreen(
                                     onAddToPlaylist(currentSong)
                                 }
                             )
-                            // Demo tracks are bundled assets and cannot
-                            // be deleted.
-                            if (!currentSong.isDemo) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            "Delete",
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Filled.Delete,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onDeleteSong(currentSong)
-                                    }
-                                )
-                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Delete",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDeleteSong(currentSong)
+                                }
+                            )
                         }
                     }
                 }
@@ -351,6 +356,7 @@ fun NowPlayingScreen(
                         song = currentSong,
                         isPlaying = playback.isPlaying,
                         accent = warmAccent,
+                        bassPulse = bassPulse,
                         modifier = Modifier
                             .fillMaxWidth(0.92f)
                             .aspectRatio(1f)
@@ -403,9 +409,9 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // Animated bars (purely decorative animation, not the
-            // android.media.audiofx.Visualizer API, so no RECORD_AUDIO
-            // permission is needed).
+            // Real visualizer bars, driven by the actual PCM signal
+            // tapped inside ExoPlayer (VisualizerTap) — still no
+            // RECORD_AUDIO permission involved.
             AnimatedBars(
                 isPlaying = playback.isPlaying,
                 accent = warmAccent,
@@ -683,6 +689,7 @@ private fun VinylRecord(
     song: Song,
     isPlaying: Boolean,
     accent: Color,
+    bassPulse: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "vinylSpin")
@@ -697,12 +704,14 @@ private fun VinylRecord(
     )
     val spin = if (isPlaying) rotation else 0f
 
-    // Glow is full while playing, dimmer while paused.
-    val glow by animateFloatAsState(
+    // Glow is full while playing, dimmer while paused, and breathes
+    // very gently with the real bass level while music plays.
+    val glowBase by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.45f,
         animationSpec = tween(durationMillis = 600),
         label = "vinylGlow"
     )
+    val glow = glowBase * (0.85f + 0.30f * bassPulse.coerceIn(0f, 1f))
 
     // Tonearm swings onto the record while playing, rests aside when paused.
     val armAngle by animateFloatAsState(
@@ -808,7 +817,7 @@ private fun VinylRecord(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                if (!song.isDemo && song.coverUri != null) {
+                if (song.coverUri != null) {
                     AsyncImage(
                         model = song.coverUri,
                         contentDescription = "Cover of ${song.album}",
@@ -951,7 +960,7 @@ private fun SquareCover(
             .background(Brush.linearGradient(listOf(accent, NadaBurntOrange, Color(0xFF3A2412)))),
         contentAlignment = Alignment.Center
     ) {
-        if (!song.isDemo && song.coverUri != null) {
+        if (song.coverUri != null) {
             AsyncImage(
                 model = song.coverUri,
                 contentDescription = "Cover of ${song.album}",
@@ -980,8 +989,13 @@ private fun SquareCover(
 }
 
 /**
- * Decorative animated bars. This is a UI animation only — it does not use
- * the Visualizer audio API and needs no microphone permission.
+ * Real visualizer bars: heights come from [VisualizerTap], which
+ * FFT-analyzes the PCM signal ExoPlayer is actually playing, so the
+ * bars move with the rhythm of the music. Each bar carries a small
+ * peak-hold dot that falls back slowly. If the audio tap has not
+ * produced samples (e.g. an unsupported encoding), the bars fall
+ * back to the gentle idle animation. No microphone permission is
+ * involved either way.
  */
 @Composable
 private fun AnimatedBars(
@@ -989,21 +1003,33 @@ private fun AnimatedBars(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    val barCount = 28
-    val heights = remember { mutableStateListOf<Float>().apply { repeat(barCount) { add(0.15f) } } }
+    val barCount = VisualizerTap.BAND_COUNT
+    val bands by VisualizerTap.bands.collectAsState()
+    val tapActive by VisualizerTap.active.collectAsState()
+    val heights = remember {
+        mutableStateListOf<Float>().apply { repeat(barCount) { add(0.12f) } }
+    }
+    val peaks = remember {
+        mutableStateListOf<Float>().apply { repeat(barCount) { add(0.12f) } }
+    }
 
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) {
-            for (i in heights.indices) heights[i] = 0.12f
-            return@LaunchedEffect
-        }
+    LaunchedEffect(isPlaying, tapActive) {
         while (true) {
-            for (i in heights.indices) {
-                val target = 0.15f + Random.nextFloat() * 0.85f
+            val liveBands = bands
+            for (i in 0 until barCount) {
+                val target = when {
+                    !isPlaying -> 0.12f
+                    tapActive -> 0.10f + 0.90f * liveBands.getOrElse(i) { 0f }
+                    else -> 0.15f + Random.nextFloat() * 0.85f
+                }
                 val current = heights[i]
-                heights[i] = current + (target - current) * 0.55f
+                val rate = if (target > current) 0.65f else 0.30f
+                val next = current + (target - current) * rate
+                heights[i] = next
+                peaks[i] = if (next >= peaks[i]) next
+                else maxOf(next, peaks[i] - 0.010f)
             }
-            delay(120L)
+            delay(33L)
         }
     }
 
@@ -1016,12 +1042,22 @@ private fun AnimatedBars(
             val h = (size.height * fraction).coerceAtLeast(4f)
             val x = slot * index + (slot - barWidth) / 2f
             val isAccentBar = abs(index - barCount / 2) < 4
+            val color = if (isAccentBar) accent else barColor.copy(alpha = 0.75f)
             drawRoundRect(
-                color = if (isAccentBar) accent else barColor.copy(alpha = 0.75f),
+                color = color,
                 topLeft = Offset(x, size.height - h),
                 size = Size(barWidth, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
             )
+            // Peak-hold dot floating at the recent maximum.
+            val peakH = (size.height * peaks[index]).coerceAtLeast(4f)
+            if (peakH > h + 2f) {
+                drawCircle(
+                    color = color.copy(alpha = 0.9f),
+                    radius = barWidth * 0.30f,
+                    center = Offset(x + barWidth / 2f, size.height - peakH)
+                )
+            }
         }
     }
 }

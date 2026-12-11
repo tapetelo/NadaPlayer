@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
@@ -47,8 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,7 +55,6 @@ import coil.compose.AsyncImage
 import com.tapetelo.nada.data.Playlist
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.data.SortMode
-import com.tapetelo.nada.ui.theme.NadaAmber
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
 import com.tapetelo.nada.ui.theme.NadaGold
 import com.tapetelo.nada.util.demoAccentColor
@@ -166,7 +164,7 @@ fun SongRow(
             Text(
                 text = song.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrent) NadaAmber
+                color = if (isCurrent) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -296,7 +294,7 @@ fun SortMenu(
     }
 }
 
-/** Retro serif section header. */
+/** Section header. */
 @Composable
 fun SectionHeader(
     title: String,
@@ -311,9 +309,41 @@ fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
+        )
+        action?.invoke()
+    }
+}
+
+/**
+ * Top bar for library screens: hamburger button (opens the navigation
+ * drawer), screen title, and an optional trailing action.
+ */
+@Composable
+fun TopMenuBar(
+    title: String,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    action: @Composable (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onMenuClick) {
+            Icon(
+                imageVector = Icons.Filled.Menu,
+                contentDescription = "Open menu",
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
         action?.invoke()
     }
@@ -342,15 +372,14 @@ fun EmptyState(
             Icon(
                 imageVector = Icons.Filled.MusicNote,
                 contentDescription = null,
-                tint = NadaAmber,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(34.dp)
             )
         }
         Spacer(Modifier.height(16.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontFamily = FontFamily.Serif
+            style = MaterialTheme.typography.titleLarge
         )
         Spacer(Modifier.height(6.dp))
         Text(

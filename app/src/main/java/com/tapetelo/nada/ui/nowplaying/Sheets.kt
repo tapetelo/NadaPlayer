@@ -44,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +54,6 @@ import com.tapetelo.nada.eq.EqualizerController
 import com.tapetelo.nada.lyrics.LrcLine
 import com.tapetelo.nada.lyrics.LrcParser
 import com.tapetelo.nada.ui.components.SongCover
-import com.tapetelo.nada.ui.theme.NadaAmber
 import com.tapetelo.nada.util.formatDuration
 import com.tapetelo.nada.viewmodel.PlayerViewModel
 
@@ -86,7 +84,6 @@ private fun NadaSheet(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold
                 )
                 IconButton(onClick = onDismiss) {
@@ -149,7 +146,7 @@ fun QueueSheet(
                             Text(
                                 text = song.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = if (isActive) NadaAmber
+                                color = if (isActive) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -166,7 +163,7 @@ fun QueueSheet(
                             Icon(
                                 Icons.Filled.GraphicEq,
                                 contentDescription = "Now playing",
-                                tint = NadaAmber
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         } else {
                             Text(
@@ -248,8 +245,7 @@ fun LyricsSheet(
                             style = if (isActive)
                                 MaterialTheme.typography.titleLarge
                             else MaterialTheme.typography.bodyLarge,
-                            fontFamily = FontFamily.Serif,
-                            color = if (isActive) NadaAmber
+                            color = if (isActive) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -503,7 +499,7 @@ fun SleepTimerSheet(
             Text(
                 text = "Music will pause in ${"%d:%02d".format(mins, secs)}",
                 style = MaterialTheme.typography.titleMedium,
-                color = NadaAmber
+                color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(12.dp))
             TextButton(

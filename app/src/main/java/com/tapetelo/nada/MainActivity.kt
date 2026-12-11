@@ -1,6 +1,7 @@
 package com.tapetelo.nada
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,25 +47,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tapetelo.nada.data.ThemeMode
 import com.tapetelo.nada.ui.NadaApp
 import com.tapetelo.nada.ui.theme.NadaAmber
-import com.tapetelo.nada.ui.theme.NadaBackground
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
 import com.tapetelo.nada.ui.theme.NadaTheme
 import com.tapetelo.nada.viewmodel.PlayerViewModel
 
 /**
- * Entry point of NadaPlayer.
+ * Entry point of Nada Player.
  *
  * Requests the audio permission (READ_MEDIA_AUDIO on API 33+,
  * READ_EXTERNAL_STORAGE below) plus POST_NOTIFICATIONS on API 33+ so the
  * playback notification can be shown. The MediaController connection to
  * [PlaybackService] lives in [PlayerViewModel].
+ *
+ * The user's Theme setting (Dark / Light / System) is resolved here and
+ * applied to the whole UI; changing it recomposes colors only — the
+ * ViewModel (and therefore playback, queue, and scroll state) is kept.
  */
 class MainActivity : ComponentActivity() {
 
@@ -73,12 +81,30 @@ class MainActivity : ComponentActivity() {
         // even where edge-to-edge is enforced (Android 15+).
         WindowCompat.setDecorFitsSystemWindows(window, true)
         setContent {
-            NadaTheme {
+            val viewModel: PlayerViewModel = viewModel()
+            val settings by viewModel.settings.collectAsState()
+            val darkTheme = when (settings.themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+
+            // System bar icons: light icons on the dark theme, dark icons
+            // on the clean white light theme.
+            val view = LocalView.current
+            SideEffect {
+                val activityWindow = (view.context as Activity).window
+                val controller = WindowCompat.getInsetsController(activityWindow, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+
+            NadaTheme(darkTheme = darkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    NadaRoot()
+                    NadaRoot(viewModel = viewModel)
                 }
             }
         }
@@ -86,9 +112,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NadaRoot() {
+private fun NadaRoot(viewModel: PlayerViewModel) {
     val context = LocalContext.current
-    val viewModel: PlayerViewModel = viewModel()
 
     var hasAudioPermission by remember {
         mutableStateOf(hasAudioPermission(context))
@@ -121,15 +146,14 @@ private fun NadaRoot() {
         else -> Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NadaBackground)
+                .background(MaterialTheme.colorScheme.background)
                 .safeDrawingPadding(),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "NadaPlayer",
+                text = "Nada Player",
                 style = MaterialTheme.typography.displaySmall,
-                fontFamily = FontFamily.Serif,
-                color = NadaAmber
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
@@ -169,7 +193,10 @@ private fun PermissionScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF2A1A0E), NadaBackground)
+                    listOf(
+                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.background
+                    )
                 )
             )
     ) {
@@ -207,26 +234,37 @@ private fun PermissionScreen(
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "Let NadaPlayer spin your music",
+                text = "Let Nada Player spin your music",
                 style = MaterialTheme.typography.headlineMedium,
-                fontFamily = FontFamily.Serif,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "NadaPlayer needs permission to read the music on your device so it can build your library. Your files stay on your device — nothing is uploaded anywhere.",
+                text = "Nada Player needs permission to read the music on your device so it can build your library. Your files stay on your device — nothing is uploaded anywhere.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(20.dp))
             PermissionRow(
-                icon = { Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = NadaAmber) },
+                icon = {
+                    Icon(
+                        Icons.Filled.LibraryMusic,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
                 text = "Audio access — to list and play your songs"
             )
             Spacer(Modifier.height(8.dp))
             PermissionRow(
-                icon = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = NadaAmber) },
+                icon = {
+                    Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
                 text = "Notifications — for playback controls while music plays"
             )
             Spacer(Modifier.height(28.dp))
@@ -245,7 +283,7 @@ private fun PermissionScreen(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "You can change this later in system Settings → Apps → NadaPlayer → Permissions.",
+                text = "You can change this later in system Settings → Apps → Nada Player → Permissions.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

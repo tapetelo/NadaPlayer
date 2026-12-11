@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NadaPlayer</string>
+    <string name="app_name">Nada Player</string>
     <string name="permission_title">Music access needed</string>
-    <string name="permission_message">NadaPlayer needs permission to read your music library so it can show and play your songs.</string>
+    <string name="permission_message">Nada Player needs permission to read your music library so it can show and play your songs.</string>
     <string name="permission_allow">Allow access</string>
     <string name="no_songs">No songs found</string>
     <string name="no_songs_hint">Add music files to your device, or try the built-in demo tracks.</string>

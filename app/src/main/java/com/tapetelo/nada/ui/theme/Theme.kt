@@ -3,6 +3,7 @@ package com.tapetelo.nada.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -11,9 +12,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 // ---------------------------------------------------------------------------
-// Warm retro vinyl palette (app default).
-// Deep warm brown / charcoal background, dark-brown surfaces, cream text,
-// amber + burnt-orange + gold accents. No cold neon.
+// Nada Player palettes.
+//
+// Dark (default): warm retro vinyl — deep warm brown background, dark-brown
+// surfaces, cream text, amber + burnt-orange + gold accents.
+//
+// Light: clean white — white surfaces, near-black text, subtle warm-gray
+// variants, with the warm amber kept sparingly as the accent identity.
+// The vinyl record itself stays a black disc in both themes.
 // ---------------------------------------------------------------------------
 
 val NadaBackground = Color(0xFF17100B)
@@ -28,7 +34,7 @@ val NadaGold = Color(0xFFC9A227)
 val NadaOnAmber = Color(0xFF2A1602)
 val NadaOutline = Color(0xFF5C4630)
 
-private val NadaWarmScheme = darkColorScheme(
+private val NadaDarkScheme = darkColorScheme(
     primary = NadaAmber,
     onPrimary = NadaOnAmber,
     primaryContainer = Color(0xFF5A3A12),
@@ -52,28 +58,54 @@ private val NadaWarmScheme = darkColorScheme(
     onError = Color(0xFF4A1200)
 )
 
-// Retro display type: serif for titles/headers, clean sans for body text.
+private val NadaLightScheme = lightColorScheme(
+    primary = Color(0xFF9C5F00),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFE3B3),
+    onPrimaryContainer = Color(0xFF4A2E00),
+    secondary = Color(0xFFB04E1F),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFFDCC8),
+    onSecondaryContainer = Color(0xFF4A1E05),
+    tertiary = Color(0xFF7A5C00),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF3E2A8),
+    onTertiaryContainer = Color(0xFF33260A),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF1C1B1A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF1C1B1A),
+    surfaceVariant = Color(0xFFF3EFE9),
+    onSurfaceVariant = Color(0xFF5F564C),
+    outline = Color(0xFFCFC6BA),
+    outlineVariant = Color(0xFFE6E0D8),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF)
+)
+
+// Typography uses the device system font everywhere (FontFamily.Default),
+// as requested — no custom or serif display fonts.
 private val NadaTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,
         fontSize = 34.sp,
         lineHeight = 40.sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,
         fontSize = 27.sp,
         lineHeight = 33.sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp
@@ -117,15 +149,19 @@ private val NadaTypography = Typography(
 )
 
 /**
- * NadaPlayer theme: warm retro vinyl by default.
+ * Nada Player theme.
  *
- * The warm brown/amber scheme above is always used as the app default so
- * the retro identity is never overridden by Material You dynamic color.
+ * [darkTheme] selects the warm retro dark scheme (default) or the clean
+ * white light scheme. The caller resolves the user's Theme setting
+ * (Dark / Light / System) into this boolean.
  */
 @Composable
-fun NadaTheme(content: @Composable () -> Unit) {
+fun NadaTheme(
+    darkTheme: Boolean = true,
+    content: @Composable () -> Unit
+) {
     MaterialTheme(
-        colorScheme = NadaWarmScheme,
+        colorScheme = if (darkTheme) NadaDarkScheme else NadaLightScheme,
         typography = NadaTypography,
         content = content
     )

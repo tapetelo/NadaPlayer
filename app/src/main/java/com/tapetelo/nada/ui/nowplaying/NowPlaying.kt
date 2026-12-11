@@ -75,16 +75,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import com.tapetelo.nada.data.NowPlayingStyle
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.ui.theme.NadaAmber
-import com.tapetelo.nada.ui.theme.NadaBackground
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
 import com.tapetelo.nada.ui.theme.NadaCream
 import com.tapetelo.nada.ui.theme.NadaGold
@@ -116,9 +115,12 @@ fun NowPlayingScreen(
     val song by viewModel.currentSong.collectAsState()
     val playback by viewModel.playbackState.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     val context = LocalContext.current
 
-    var vinylMode by remember { mutableStateOf(true) }
+    // Artwork style comes from Settings; the toggle below writes back to
+    // the same setting so both stay in sync.
+    val vinylMode = settings.nowPlayingStyle == NowPlayingStyle.VINYL
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
@@ -139,13 +141,15 @@ fun NowPlayingScreen(
             .fillMaxSize()
             // Fully opaque base first, so the library underneath can
             // never peek through; the warm gradient is painted on top.
-            .background(NadaBackground)
+            // Colors come from the theme, so this works in the dark warm
+            // theme and the clean white light theme alike.
+            .background(MaterialTheme.colorScheme.background)
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        warmAccent.copy(alpha = 0.55f),
-                        Color(0xFF2A1A0E),
-                        NadaBackground
+                        warmAccent.copy(alpha = 0.45f),
+                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.background
                     )
                 )
             )
@@ -162,7 +166,6 @@ fun NowPlayingScreen(
                 Text(
                     text = "Nothing is playing",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = FontFamily.Serif
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -208,7 +211,6 @@ fun NowPlayingScreen(
                     Text(
                         text = "Now Playing",
                         style = MaterialTheme.typography.titleMedium,
-                        fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -219,12 +221,19 @@ fun NowPlayingScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = { vinylMode = !vinylMode }) {
+                IconButton(
+                    onClick = {
+                        viewModel.setNowPlayingStyle(
+                            if (vinylMode) NowPlayingStyle.COVER
+                            else NowPlayingStyle.VINYL
+                        )
+                    }
+                ) {
                     Icon(
                         Icons.Filled.Album,
                         contentDescription = if (vinylMode)
                             "Show square cover" else "Show vinyl record",
-                        tint = if (vinylMode) NadaAmber
+                        tint = if (vinylMode) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -291,7 +300,6 @@ fun NowPlayingScreen(
                     Text(
                         text = currentSong.title,
                         style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -350,8 +358,8 @@ fun NowPlayingScreen(
                     scrubbing = false
                 },
                 colors = SliderDefaults.colors(
-                    thumbColor = NadaAmber,
-                    activeTrackColor = NadaAmber,
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
                     inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
                 modifier = Modifier.fillMaxWidth()
@@ -387,7 +395,8 @@ fun NowPlayingScreen(
                     Icon(
                         Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (playback.shuffleEnabled) NadaAmber
+                        tint = if (playback.shuffleEnabled)
+                            MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -402,8 +411,8 @@ fun NowPlayingScreen(
                     onClick = { viewModel.togglePlayPause() },
                     modifier = Modifier.size(72.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = NadaAmber,
-                        contentColor = Color(0xFF2A1602)
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
                     Icon(
@@ -430,7 +439,8 @@ fun NowPlayingScreen(
                             else -> "Repeat off"
                         },
                         tint = if (playback.repeatMode != Player.REPEAT_MODE_OFF)
-                            NadaAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -700,7 +710,6 @@ private fun SquareCover(
                 Text(
                     text = song.title,
                     style = MaterialTheme.typography.titleLarge,
-                    fontFamily = FontFamily.Serif,
                     color = NadaCream,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -738,6 +747,7 @@ private fun AnimatedBars(
         }
     }
 
+    val barColor = MaterialTheme.colorScheme.primary
     Canvas(modifier = modifier) {
         if (size.width <= 0f) return@Canvas
         val slot = size.width / barCount
@@ -747,7 +757,7 @@ private fun AnimatedBars(
             val x = slot * index + (slot - barWidth) / 2f
             val isAccentBar = abs(index - barCount / 2) < 4
             drawRoundRect(
-                color = if (isAccentBar) accent else NadaAmber.copy(alpha = 0.75f),
+                color = if (isAccentBar) accent else barColor.copy(alpha = 0.75f),
                 topLeft = Offset(x, size.height - h),
                 size = Size(barWidth, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)

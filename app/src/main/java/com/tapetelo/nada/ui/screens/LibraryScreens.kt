@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
@@ -51,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tapetelo.nada.data.FolderGroup
@@ -65,7 +65,7 @@ import com.tapetelo.nada.ui.components.SectionHeader
 import com.tapetelo.nada.ui.components.SongCard
 import com.tapetelo.nada.ui.components.SongRow
 import com.tapetelo.nada.ui.components.SortMenu
-import com.tapetelo.nada.ui.theme.NadaAmber
+import com.tapetelo.nada.ui.components.TopMenuBar
 import com.tapetelo.nada.util.formatCountAndDuration
 import com.tapetelo.nada.viewmodel.PlayerViewModel
 
@@ -78,6 +78,7 @@ fun HomeScreen(
     viewModel: PlayerViewModel,
     onSongClick: (Song, List<Song>) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
@@ -100,18 +101,27 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
-            Column {
-                Text(
-                    text = "NadaPlayer",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontFamily = FontFamily.Serif,
-                    color = NadaAmber
-                )
-                Text(
-                    text = "Warm tunes, spinning vinyl.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onMenuClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Menu,
+                        contentDescription = "Open menu",
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Column {
+                    Text(
+                        text = "Nada Player",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Warm tunes, spinning vinyl.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -145,7 +155,7 @@ fun HomeScreen(
                         Icon(
                             Icons.Filled.Favorite,
                             contentDescription = null,
-                            tint = NadaAmber
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 )
@@ -199,6 +209,7 @@ fun SongsScreen(
     viewModel: PlayerViewModel,
     onSongClick: (Song, List<Song>) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val songs by viewModel.visibleSongs.collectAsState()
@@ -210,7 +221,7 @@ fun SongsScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SectionHeader(title = "Songs")
+            TopMenuBar(title = "Songs", onMenuClick = onMenuClick)
             Spacer(Modifier.height(10.dp))
             SearchField(query = query, onQueryChange = { viewModel.setSearchQuery(it) })
             Row(
@@ -265,6 +276,7 @@ fun SongsScreen(
 fun AlbumsScreen(
     viewModel: PlayerViewModel,
     onAlbumClick: (String) -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val albums by viewModel.albums.collectAsState()
@@ -272,7 +284,7 @@ fun AlbumsScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SectionHeader(title = "Albums")
+            TopMenuBar(title = "Albums", onMenuClick = onMenuClick)
         }
         if (isLoading) {
             LoadingBox(Modifier.fillMaxSize())
@@ -335,6 +347,7 @@ fun AlbumsScreen(
 fun ArtistsScreen(
     viewModel: PlayerViewModel,
     onArtistClick: (String) -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val artists by viewModel.artists.collectAsState()
@@ -342,7 +355,7 @@ fun ArtistsScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SectionHeader(title = "Artists")
+            TopMenuBar(title = "Artists", onMenuClick = onMenuClick)
         }
         if (isLoading) {
             LoadingBox(Modifier.fillMaxSize())
@@ -394,7 +407,7 @@ fun ArtistsScreen(
                             Icon(
                                 Icons.Filled.PlayArrow,
                                 contentDescription = "Play ${artist.name}",
-                                tint = NadaAmber
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -412,6 +425,7 @@ fun ArtistsScreen(
 fun FoldersScreen(
     viewModel: PlayerViewModel,
     onFolderClick: (String) -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val folders by viewModel.folders.collectAsState()
@@ -430,7 +444,7 @@ fun FoldersScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SectionHeader(title = "Folders")
+            TopMenuBar(title = "Folders", onMenuClick = onMenuClick)
             Spacer(Modifier.height(10.dp))
             SearchField(
                 query = query,
@@ -501,7 +515,7 @@ private fun FolderRow(
                 Icon(
                     Icons.Filled.Folder,
                     contentDescription = null,
-                    tint = NadaAmber,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -533,7 +547,7 @@ private fun FolderRow(
                 Icon(
                     Icons.Filled.PlayArrow,
                     contentDescription = "Play all songs in ${folder.name}",
-                    tint = NadaAmber
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -548,6 +562,7 @@ private fun FolderRow(
 fun PlaylistsScreen(
     viewModel: PlayerViewModel,
     onPlaylistClick: (Long) -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val playlists by viewModel.playlists.collectAsState()
@@ -556,19 +571,18 @@ fun PlaylistsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                SectionHeader(title = "Playlists")
-            }
-            Button(onClick = { showCreateDialog = true }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("New playlist")
-            }
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            TopMenuBar(
+                title = "Playlists",
+                onMenuClick = onMenuClick,
+                action = {
+                    Button(onClick = { showCreateDialog = true }) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("New playlist")
+                    }
+                }
+            )
         }
 
         LazyColumn(
@@ -591,7 +605,7 @@ fun PlaylistsScreen(
                         Icon(
                             Icons.Filled.Favorite,
                             contentDescription = null,
-                            tint = NadaAmber,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp)
                         )
                         Spacer(Modifier.width(12.dp))
@@ -613,7 +627,7 @@ fun PlaylistsScreen(
                                 Icon(
                                     Icons.Filled.PlayArrow,
                                     contentDescription = "Play favorites",
-                                    tint = NadaAmber
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -677,7 +691,7 @@ private fun PlaylistRow(
             Icon(
                 Icons.Filled.QueueMusic,
                 contentDescription = null,
-                tint = NadaAmber,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp)
             )
             Spacer(Modifier.width(12.dp))
@@ -700,6 +714,84 @@ private fun PlaylistRow(
                     contentDescription = "Delete playlist ${playlist.name}",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Favorites (reached from the navigation drawer)
+// ---------------------------------------------------------------------------
+
+@Composable
+fun FavoritesScreen(
+    viewModel: PlayerViewModel,
+    onSongClick: (Song, List<Song>) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val favoriteSongs by viewModel.favoriteSongs.collectAsState()
+    val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val playback by viewModel.playbackState.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            TopMenuBar(title = "Favorites", onMenuClick = onMenuClick)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${favoriteSongs.size} songs",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (favoriteSongs.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { viewModel.playSongs(favoriteSongs, 0) }) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play all")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.playSongs(
+                                favoriteSongs,
+                                favoriteSongs.indices.random(),
+                                shuffle = true
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle")
+                    }
+                }
+            }
+        }
+        if (isLoading) {
+            LoadingBox(Modifier.fillMaxSize())
+        } else if (favoriteSongs.isEmpty()) {
+            EmptyState(
+                title = "No favorites yet",
+                message = "Tap the heart on any song and it will show up here."
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(favoriteSongs, key = { it.id }) { song ->
+                    SongRow(
+                        song = song,
+                        isFavorite = song.id in favoriteIds,
+                        isCurrent = song.id == playback.currentSongId,
+                        onClick = { onSongClick(song, favoriteSongs) },
+                        onToggleFavorite = { viewModel.toggleFavorite(song.id) },
+                        onPlayNext = { viewModel.playNext(song) },
+                        onAddToPlaylist = { onAddToPlaylist(song) }
+                    )
+                }
             }
         }
     }
@@ -738,7 +830,6 @@ fun SongListDetailScreen(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Serif,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -767,7 +858,6 @@ fun SongListDetailScreen(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = FontFamily.Serif,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -910,7 +1000,7 @@ fun PlaylistDetailScreen(
 private fun LoadingBox(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = NadaAmber)
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
             Text(
                 text = "Loading your music…",

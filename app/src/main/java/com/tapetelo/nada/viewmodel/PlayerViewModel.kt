@@ -13,7 +13,11 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.tapetelo.nada.PlaybackService
 import com.tapetelo.nada.data.AlbumGroup
+import com.tapetelo.nada.data.AppSettings
 import com.tapetelo.nada.data.ArtistGroup
+import com.tapetelo.nada.data.NowPlayingStyle
+import com.tapetelo.nada.data.SettingsRepository
+import com.tapetelo.nada.data.ThemeMode
 import com.tapetelo.nada.data.FolderGroup
 import com.tapetelo.nada.data.MusicRepository
 import com.tapetelo.nada.data.PlayHistory
@@ -63,6 +67,26 @@ data class PlaybackState(
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = MusicRepository(application)
+    private val settingsRepository = SettingsRepository(application)
+
+    // -----------------------------------------------------------------------
+    // App settings (theme, bottom bar, Now Playing style)
+    // -----------------------------------------------------------------------
+
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setShowBottomBar(show: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowBottomBar(show) }
+    }
+
+    fun setNowPlayingStyle(style: NowPlayingStyle) {
+        viewModelScope.launch { settingsRepository.setNowPlayingStyle(style) }
+    }
 
     // -----------------------------------------------------------------------
     // Library state

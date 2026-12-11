@@ -140,7 +140,7 @@ class MusicRepository(context: Context) {
             Song(
                 id = -(index + 1).toLong(),
                 title = def.title,
-                artist = "NadaPlayer",
+                artist = "Nada Player",
                 album = "Demo",
                 albumId = 0L,
                 durationMs = readAssetDurationMs(def.file) ?: def.fallbackMs,

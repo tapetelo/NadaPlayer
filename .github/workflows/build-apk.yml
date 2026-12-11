@@ -86,15 +86,16 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.0:
-          - Adaptive icon: a proper adaptive launcher icon (vinyl record on warm brown) with monochrome themed-icon support, so it adapts to your launcher shape and Android 13 themed icons.
-          - Status and navigation bars now blend with the colors inside the app: the app draws edge-to-edge behind transparent bars, the Now Playing cover gradient flows under both bars, and the bar icons switch between light and dark to stay readable on every screen.
-          - Delete songs: open a song's ⋮ menu and choose Delete to permanently remove the file from your device (with confirmation and the system consent dialog). Deleted songs also leave your favorites, playlists, and queue; if the playing song is deleted, playback moves to the next one.
-          - Vinyl glow: the Now Playing record now sits in a warm halo tinted by your album art, with a fixed light reflection and rim light over the spinning grooves — the spin looks like a real record under a lamp. The glow dims when paused.
+          What's new in v1.3.1:
+          - The launcher icon is back to the v1.2.0 design you liked — the cream double music note over the vinyl record on the warm amber-to-burnt-orange gradient — now rebuilt as a true adaptive icon with monochrome themed-icon support, so it fits every launcher shape and Android 13 themed icons.
+          - Real visualizer: the Now Playing bars now react to the actual music signal (the app analyzes the audio it is playing, so the bars follow the rhythm of each song, with peak-hold dots). The vinyl glow also breathes gently with the bass. No microphone permission is needed.
+          - Removed the built-in demo tracks: your library now shows only your own music. Any demo entries in favorites, playlists, or history are cleaned up automatically.
+
+          From v1.3.0: status and navigation bars blend with the colors inside the app (edge-to-edge behind transparent bars, Now Playing cover gradient flows under both bars, bar icons adapt per screen); delete songs from the ⋮ menu with confirmation and the system consent dialog; vinyl glow with a fixed light reflection over the spinning grooves.
 
           From v1.2.0: customizable tab bar (Settings → Tab bar: drag to reorder, tap − to hide and + to show, 2–5 tabs, Save to apply); Genres category; full Queue screen; slimmer Now Playing seek bar with a round thumb; streamlined sidebar; warm cream retro Light theme; the equalizer stays on and its settings are saved automatically; theme Dark / Light / System; device system font; app name 'Nada Player'.
 
-          Features: local library (Songs / Albums / Artists / Folders / Genres / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, equalizer with bass boost, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played, plus 3 built-in demo tracks.
+          Features: local library (Songs / Albums / Artists / Folders / Genres / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, real-time visualizer, equalizer with bass boost, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played.
 
           Install: download the APK below, allow 'Install unknown apps' for your browser/file manager, then open the APK. It installs over earlier versions and keeps your playlists, favorites, and settings. Requires Android 8.0 (API 26) or newer. Verify with the .sha256 file if you like."
           gh release create "$TAG" "$OUT_APK" "$OUT_APK.sha256" --title "Nada Player $TAG" --notes "$NOTES" || \

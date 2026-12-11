@@ -56,6 +56,7 @@ import coil.compose.AsyncImage
 import com.tapetelo.nada.data.Playlist
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.data.SortMode
+import com.tapetelo.nada.ui.theme.NadaBurntOrange
 import com.tapetelo.nada.util.formatDuration
 
 /**

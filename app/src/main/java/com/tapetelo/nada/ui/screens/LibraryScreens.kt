@@ -92,7 +92,6 @@ fun HomeScreen(
 ) {
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
     val mostPlayed by viewModel.mostPlayed.collectAsState()
-    val demoSongs by viewModel.demoSongs.collectAsState()
     val favoriteSongs by viewModel.favoriteSongs.collectAsState()
     val allSongs by viewModel.allSongs.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -178,32 +177,11 @@ fun HomeScreen(
             }
         }
 
-        item { SectionHeader(title = "Demo") }
-        item {
-            Text(
-                text = "Built-in demo tracks — press play and watch the vinyl spin.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        items(demoSongs, key = { it.id }) { song ->
-            SongRow(
-                song = song,
-                isFavorite = song.id in favoriteIds,
-                isCurrent = song.id == playback.currentSongId,
-                onClick = { onSongClick(song, demoSongs) },
-                onToggleFavorite = { viewModel.toggleFavorite(song.id) },
-                onPlayNext = { viewModel.playNext(song) },
-                onAddToPlaylist = { onAddToPlaylist(song) },
-                                onDelete = { onDeleteSong(song) }
-            )
-        }
-
-        if (allSongs.none { !it.isDemo }) {
+        if (allSongs.isEmpty()) {
             item {
                 EmptyState(
                     title = "No songs found on this device yet",
-                    message = "Add music files to your device storage, or enjoy the demo tracks above. If you denied the audio permission, grant it to see your library."
+                    message = "Add music files to your device storage and they will appear here. If you denied the audio permission, grant it to see your library."
                 )
             }
         }
@@ -254,7 +232,7 @@ fun SongsScreen(
             EmptyState(
                 title = "No songs found",
                 message = if (query.isBlank())
-                    "No music was found on this device. Try the demo tracks on the Home tab."
+                    "No music was found on this device. Add music files to your storage and they will appear here."
                 else
                     "Nothing matches \"$query\". Try a different search."
             )

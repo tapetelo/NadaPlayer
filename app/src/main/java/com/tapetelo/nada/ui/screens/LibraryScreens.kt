@@ -1,5 +1,6 @@
 package com.tapetelo.nada.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
@@ -48,9 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tapetelo.nada.data.FolderGroup
 import com.tapetelo.nada.data.Playlist
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.ui.components.CoverImage
@@ -401,6 +405,142 @@ fun ArtistsScreen(
 }
 
 // ---------------------------------------------------------------------------
+// Folders
+// ---------------------------------------------------------------------------
+
+@Composable
+fun FoldersScreen(
+    viewModel: PlayerViewModel,
+    onFolderClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val folders by viewModel.folders.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    var query by remember { mutableStateOf("") }
+
+    val visibleFolders = if (query.isBlank()) {
+        folders
+    } else {
+        val q = query.trim().lowercase()
+        folders.filter {
+            it.name.lowercase().contains(q) ||
+                it.displayPath.lowercase().contains(q)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            SectionHeader(title = "Folders")
+            Spacer(Modifier.height(10.dp))
+            SearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search folders"
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${visibleFolders.size} folders",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (isLoading) {
+            LoadingBox(Modifier.fillMaxSize())
+        } else if (visibleFolders.isEmpty()) {
+            EmptyState(
+                title = "No folders found",
+                message = if (query.isBlank())
+                    "Folders from your device library will appear here."
+                else
+                    "Nothing matches \"$query\". Try a different search."
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(visibleFolders, key = { it.path }) { folder ->
+                    FolderRow(
+                        folder = folder,
+                        onClick = { onFolderClick(folder.path) },
+                        onPlayAll = { viewModel.playSongs(folder.songs, 0) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(
+    folder: FolderGroup,
+    onClick: () -> Unit,
+    onPlayAll: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Folder,
+                    contentDescription = null,
+                    tint = NadaAmber,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = folder.displayPath,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = formatCountAndDuration(
+                        folder.songs.size,
+                        folder.totalDurationMs
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onPlayAll) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = "Play all songs in ${folder.name}",
+                    tint = NadaAmber
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Playlists
 // ---------------------------------------------------------------------------
 
@@ -656,7 +796,7 @@ fun SongListDetailScreen(
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Play")
+                        Text("Play all")
                     }
                     OutlinedButton(
                         onClick = {

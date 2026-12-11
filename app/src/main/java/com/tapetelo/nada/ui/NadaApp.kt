@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -61,6 +64,7 @@ import com.tapetelo.nada.ui.components.SongCover
 import com.tapetelo.nada.ui.nowplaying.NowPlayingScreen
 import com.tapetelo.nada.ui.screens.AlbumsScreen
 import com.tapetelo.nada.ui.screens.ArtistsScreen
+import com.tapetelo.nada.ui.screens.FoldersScreen
 import com.tapetelo.nada.ui.screens.HomeScreen
 import com.tapetelo.nada.ui.screens.PlaylistDetailScreen
 import com.tapetelo.nada.ui.screens.PlaylistsScreen
@@ -75,6 +79,7 @@ enum class NadaTab(val label: String, val icon: ImageVector) {
     SONGS("Songs", Icons.Filled.MusicNote),
     ALBUMS("Albums", Icons.Filled.Album),
     ARTISTS("Artists", Icons.Filled.Person),
+    FOLDERS("Folders", Icons.Filled.Folder),
     PLAYLISTS("Playlists", Icons.Filled.PlaylistPlay)
 }
 
@@ -87,6 +92,7 @@ fun NadaApp(viewModel: PlayerViewModel) {
     var selectedTab by remember { mutableStateOf(NadaTab.HOME) }
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedFolderPath by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var songForPlaylist by remember { mutableStateOf<Song?>(null) }
@@ -98,6 +104,7 @@ fun NadaApp(viewModel: PlayerViewModel) {
     val playlists by viewModel.playlists.collectAsState()
     val albums by viewModel.albums.collectAsState()
     val artists by viewModel.artists.collectAsState()
+    val folders by viewModel.folders.collectAsState()
 
     fun showMessage(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
@@ -110,10 +117,12 @@ fun NadaApp(viewModel: PlayerViewModel) {
     BackHandler(enabled = showNowPlaying) { showNowPlaying = false }
     BackHandler(
         enabled = !showNowPlaying &&
-            (selectedAlbum != null || selectedArtist != null || selectedPlaylistId != null)
+            (selectedAlbum != null || selectedArtist != null ||
+                selectedFolderPath != null || selectedPlaylistId != null)
     ) {
         selectedAlbum = null
         selectedArtist = null
+        selectedFolderPath = null
         selectedPlaylistId = null
     }
 
@@ -121,6 +130,9 @@ fun NadaApp(viewModel: PlayerViewModel) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
+            // Content must stay inside the safe drawing area: below the
+            // status bar and above the navigation bar.
+            contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 Column {
                     if (currentSong != null && !showNowPlaying) {
@@ -137,17 +149,25 @@ fun NadaApp(viewModel: PlayerViewModel) {
                                 selected = selectedTab == tab &&
                                     selectedAlbum == null &&
                                     selectedArtist == null &&
+                                    selectedFolderPath == null &&
                                     selectedPlaylistId == null,
                                 onClick = {
                                     selectedTab = tab
                                     selectedAlbum = null
                                     selectedArtist = null
+                                    selectedFolderPath = null
                                     selectedPlaylistId = null
                                 },
                                 icon = {
                                     Icon(tab.icon, contentDescription = tab.label)
                                 },
-                                label = { Text(tab.label) },
+                                label = {
+                                    Text(
+                                        tab.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = NadaAmber,
                                     selectedTextColor = NadaAmber,
@@ -168,6 +188,7 @@ fun NadaApp(viewModel: PlayerViewModel) {
             ) {
                 val albumName = selectedAlbum
                 val artistName = selectedArtist
+                val folderPath = selectedFolderPath
                 val playlistId = selectedPlaylistId
                 when {
                     albumName != null -> {
@@ -191,6 +212,18 @@ fun NadaApp(viewModel: PlayerViewModel) {
                             coverUri = artist?.coverUri,
                             viewModel = viewModel,
                             onBack = { selectedArtist = null },
+                            onAddToPlaylist = { songForPlaylist = it }
+                        )
+                    }
+                    folderPath != null -> {
+                        val folder = folders.firstOrNull { it.path == folderPath }
+                        SongListDetailScreen(
+                            title = folder?.name ?: "Folder",
+                            subtitle = folder?.displayPath ?: "Folder",
+                            songs = folder?.songs ?: emptyList(),
+                            coverUri = folder?.coverUri,
+                            viewModel = viewModel,
+                            onBack = { selectedFolderPath = null },
                             onAddToPlaylist = { songForPlaylist = it }
                         )
                     }
@@ -220,6 +253,10 @@ fun NadaApp(viewModel: PlayerViewModel) {
                         NadaTab.ARTISTS -> ArtistsScreen(
                             viewModel = viewModel,
                             onArtistClick = { selectedArtist = it }
+                        )
+                        NadaTab.FOLDERS -> FoldersScreen(
+                            viewModel = viewModel,
+                            onFolderClick = { selectedFolderPath = it }
                         )
                         NadaTab.PLAYLISTS -> PlaylistsScreen(
                             viewModel = viewModel,

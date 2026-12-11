@@ -14,6 +14,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.tapetelo.nada.PlaybackService
 import com.tapetelo.nada.data.AlbumGroup
 import com.tapetelo.nada.data.ArtistGroup
+import com.tapetelo.nada.data.FolderGroup
 import com.tapetelo.nada.data.MusicRepository
 import com.tapetelo.nada.data.PlayHistory
 import com.tapetelo.nada.data.Playlist
@@ -23,6 +24,7 @@ import com.tapetelo.nada.data.SortMode
 import com.tapetelo.nada.data.filteredBy
 import com.tapetelo.nada.data.groupAlbums
 import com.tapetelo.nada.data.groupArtists
+import com.tapetelo.nada.data.groupFolders
 import com.tapetelo.nada.data.sortedByMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,6 +92,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     val artists: StateFlow<List<ArtistGroup>> = _allSongs
         .map { it.groupArtists() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val folders: StateFlow<List<FolderGroup>> = _allSongs
+        .map { it.groupFolders() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val demoSongs: StateFlow<List<Song>> = _allSongs

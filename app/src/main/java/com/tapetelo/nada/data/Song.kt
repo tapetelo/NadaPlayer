@@ -23,8 +23,26 @@ data class Song(
     val uri: String,
     val dataPath: String?,
     val dateAdded: Long,
-    val isDemo: Boolean
+    val isDemo: Boolean,
+    /** Folder lagu (path relatif MediaStore, mis. "Music/Download"). Demo = "Demo". */
+    val folderPath: String = ""
 ) {
+    /** Nama folder untuk ditampilkan (segmen terakhir path). */
+    val folderName: String
+        get() = when {
+            isDemo -> "Demo"
+            folderPath.isBlank() -> "Internal storage"
+            else -> folderPath.trim('/').substringAfterLast('/').ifBlank { "Internal storage" }
+        }
+
+    /** Path folder untuk subjudul daftar folder. */
+    val folderDisplayPath: String
+        get() = when {
+            isDemo -> "Built-in demo tracks"
+            folderPath.isBlank() -> "Internal storage"
+            else -> folderPath.trim('/')
+        }
+
     /** URI sampul album dari MediaStore, null untuk lagu demo. */
     val coverUri: Uri?
         get() = if (isDemo || albumId <= 0L) null
@@ -48,6 +66,31 @@ data class AlbumGroup(
 ) {
     val coverUri: Uri? get() = songs.firstOrNull()?.coverUri
     val totalDurationMs: Long get() = songs.sumOf { it.durationMs }
+}
+
+/** Grup folder untuk tab Folders. */
+data class FolderGroup(
+    /** Kunci unik folder (path ternormalisasi, atau "Demo"). */
+    val path: String,
+    val name: String,
+    val displayPath: String,
+    val songs: List<Song>
+) {
+    val coverUri: Uri? get() = songs.firstOrNull()?.coverUri
+    val totalDurationMs: Long get() = songs.sumOf { it.durationMs }
+}
+
+/**
+ * Bersihkan metadata MediaStore: nilai kosong atau "<unknown>"
+ * ditampilkan sebagai label ramah (mis. "Unknown artist").
+ */
+fun String?.cleanMeta(fallback: String): String {
+    val value = this?.trim().orEmpty()
+    return if (value.isEmpty() || value.equals("<unknown>", ignoreCase = true)) {
+        fallback
+    } else {
+        value
+    }
 }
 
 /** Grup artis untuk tab Artis. */
@@ -84,18 +127,21 @@ fun List<Song>.filteredBy(query: String): List<Song> {
     return filter {
         it.title.lowercase().contains(q) ||
             it.artist.lowercase().contains(q) ||
-            it.album.lowercase().contains(q)
+            it.album.lowercase().contains(q) ||
+            it.folderName.lowercase().contains(q) ||
+            it.folderDisplayPath.lowercase().contains(q)
     }
 }
 
 /** Kelompokkan lagu per album (nama album sebagai kunci agar demo menyatu). */
 fun List<Song>.groupAlbums(): List<AlbumGroup> =
-    groupBy { it.album.ifBlank { "Unknown album" } }
+    groupBy { it.album.cleanMeta("Unknown album") }
         .map { (name, songs) ->
             AlbumGroup(
                 albumId = songs.first().albumId,
                 name = name,
-                artist = songs.map { it.artist }.distinct().joinToString(", "),
+                artist = songs.map { it.artist.cleanMeta("Unknown artist") }
+                    .distinct().joinToString(", "),
                 songs = songs.sortedByMode(SortMode.JUDUL)
             )
         }
@@ -103,8 +149,27 @@ fun List<Song>.groupAlbums(): List<AlbumGroup> =
 
 /** Kelompokkan lagu per artis. */
 fun List<Song>.groupArtists(): List<ArtistGroup> =
-    groupBy { it.artist.ifBlank { "Unknown artist" } }
+    groupBy { it.artist.cleanMeta("Unknown artist") }
         .map { (name, songs) ->
             ArtistGroup(name = name, songs = songs.sortedByMode(SortMode.JUDUL))
         }
         .sortedBy { it.name.lowercase() }
+
+/** Kelompokkan lagu per folder, urut berdasarkan nama folder. */
+fun List<Song>.groupFolders(): List<FolderGroup> =
+    groupBy { song ->
+        if (song.isDemo) "Demo" else song.folderPath.trim('/').ifBlank { "" }
+    }
+        .map { (path, songs) ->
+            val first = songs.first()
+            FolderGroup(
+                path = path,
+                name = first.folderName,
+                displayPath = first.folderDisplayPath,
+                songs = songs.sortedByMode(SortMode.JUDUL)
+            )
+        }
+        .sortedWith(
+            compareBy<FolderGroup> { it.name.lowercase() }
+                .thenBy { it.displayPath.lowercase() }
+        )

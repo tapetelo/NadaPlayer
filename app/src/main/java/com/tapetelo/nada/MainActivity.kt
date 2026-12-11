@@ -7,8 +7,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -66,7 +67,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Do NOT draw under the system bars: the window is inset by the
+        // status bar (top) and navigation bar (bottom). Compose surfaces
+        // additionally apply safe-drawing padding so layout stays correct
+        // even where edge-to-edge is enforced (Android 15+).
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         setContent {
             NadaTheme {
                 Surface(
@@ -116,7 +121,8 @@ private fun NadaRoot() {
         else -> Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NadaBackground),
+                .background(NadaBackground)
+                .safeDrawingPadding(),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -170,7 +176,8 @@ private fun PermissionScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 28.dp),
+                .safeDrawingPadding()
+                .padding(horizontal = 28.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

@@ -3,6 +3,7 @@ package com.tapetelo.nada.data
 import android.content.ContentUris
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -32,16 +33,19 @@ class MusicRepository(context: Context) {
     private fun queryDeviceSongs(): List<Song> {
         val songs = mutableListOf<Song>()
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.DATE_ADDED
-        )
+        val projection = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.Audio.Media.TITLE)
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM)
+            add(MediaStore.Audio.Media.ALBUM_ID)
+            add(MediaStore.Audio.Media.DURATION)
+            add(MediaStore.Audio.Media.DATA)
+            add(MediaStore.Audio.Media.DATE_ADDED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Audio.Media.RELATIVE_PATH)
+            }
+        }.toTypedArray()
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} = 1"
         val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
         try {
@@ -56,25 +60,34 @@ class MusicRepository(context: Context) {
                 val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else {
+                    -1
+                }
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val duration = cursor.getLong(durationCol)
                     if (duration <= 0L) continue
+                    val dataPath = cursor.getString(dataCol)
+                    val relativePath = if (relativePathCol >= 0) {
+                        cursor.getString(relativePathCol)
+                    } else {
+                        null
+                    }
                     songs.add(
                         Song(
                             id = id,
-                            title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() }
-                                ?: "Untitled",
-                            artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() }
-                                ?: "Unknown artist",
-                            album = cursor.getString(albumCol)?.takeIf { it.isNotBlank() }
-                                ?: "Unknown album",
+                            title = cursor.getString(titleCol).cleanMeta("Untitled"),
+                            artist = cursor.getString(artistCol).cleanMeta("Unknown artist"),
+                            album = cursor.getString(albumCol).cleanMeta("Unknown album"),
                             albumId = cursor.getLong(albumIdCol),
                             durationMs = duration,
                             uri = ContentUris.withAppendedId(collection, id).toString(),
-                            dataPath = cursor.getString(dataCol),
+                            dataPath = dataPath,
                             dateAdded = cursor.getLong(dateCol),
-                            isDemo = false
+                            isDemo = false,
+                            folderPath = deriveFolderPath(relativePath, dataPath)
                         )
                     )
                 }
@@ -87,6 +100,27 @@ class MusicRepository(context: Context) {
             return emptyList()
         }
         return songs
+    }
+
+    /**
+     * Turunkan path folder lagu untuk kategori Folders.
+     * Utamakan RELATIVE_PATH (API 29+, mis. "Music/Download/");
+     * bila tidak ada, pakai folder induk dari kolom DATA dan
+     * rapikan prefix penyimpanan internal bila dikenali.
+     */
+    private fun deriveFolderPath(relativePath: String?, dataPath: String?): String {
+        val relative = relativePath?.trim()?.trim('/')?.replace('\\', '/').orEmpty()
+        if (relative.isNotEmpty()) return relative
+        val parent = dataPath?.substringBeforeLast('/', "")?.trim().orEmpty()
+        if (parent.isEmpty()) return ""
+        val normalized = parent.replace('\\', '/')
+        val internalMarker = "/storage/emulated/0/"
+        val markerIndex = normalized.indexOf(internalMarker)
+        return if (markerIndex >= 0) {
+            normalized.substring(markerIndex + internalMarker.length).trim('/')
+        } else {
+            normalized.trim('/')
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -113,7 +147,8 @@ class MusicRepository(context: Context) {
                 uri = "asset:///${def.file}",
                 dataPath = null,
                 dateAdded = 0L,
-                isDemo = true
+                isDemo = true,
+                folderPath = "Demo"
             )
         }
 

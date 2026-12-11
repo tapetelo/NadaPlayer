@@ -6,7 +6,7 @@ A warm retro vinyl music player for your local library — spinning records, amb
 
 ## Features
 
-- **Local library** via MediaStore: Songs, Albums, Artists, Playlists — with search and sorting (title, artist, recently added, duration) and album art.
+- **Local library** via MediaStore: Songs, Albums, Artists, Folders, Playlists — with search and sorting (title, artist, recently added, duration) and album art. The **Folders** tab groups songs by their storage folder, with Play all and Shuffle per folder.
 - **Background playback** with Media3: notification controls, lockscreen controls, headset buttons, audio focus, and auto-pause when headphones are unplugged.
 - **Now Playing**: a spinning vinyl record with your album art as the center label, warm gradient background tinted from your cover, animated visualizer bars, seekbar, shuffle, repeat (off / all / one), queue, swipe cover for next/previous, persistent mini-player.
 - **Favorites & playlists**: mark favorites, build your own playlists, plus **Recently played** and **Most played** sections (stored with Room).
@@ -18,10 +18,10 @@ A warm retro vinyl music player for your local library — spinning records, amb
 
 ## Download & install
 
-1. Open the [Releases](../../releases) page and download `NadaPlayer-v1.0.0.apk`.
+1. Open the [Releases](../../releases) page and download `NadaPlayer-v1.0.1.apk`.
 2. On Android 13, allow installs from your browser or file manager: **Settings → Apps → Special app access → Install unknown apps** → enable it for that app.
 3. Open the APK and tap **Install**. Grant the music permission when asked.
-4. (Optional) Verify the download with `NadaPlayer-v1.0.0.apk.sha256`.
+4. (Optional) Verify the download with `NadaPlayer-v1.0.1.apk.sha256`.
 
 Requires Android 8.0 (API 26) or newer.
 

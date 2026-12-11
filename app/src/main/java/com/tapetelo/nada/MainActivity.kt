@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -131,7 +130,6 @@ private fun NadaRoot(viewModel: PlayerViewModel) {
     var hasAudioPermission by remember {
         mutableStateOf(hasAudioPermission(context))
     }
-    var useDemoOnly by remember { mutableStateOf(false) }
     var permissionAsked by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -151,10 +149,9 @@ private fun NadaRoot(viewModel: PlayerViewModel) {
     }
 
     when {
-        hasAudioPermission || useDemoOnly -> NadaApp(viewModel = viewModel)
+        hasAudioPermission -> NadaApp(viewModel = viewModel)
         permissionAsked -> PermissionScreen(
-            onRequestAgain = { permissionLauncher.launch(requiredPermissions()) },
-            onUseDemoOnly = { useDemoOnly = true }
+            onRequestAgain = { permissionLauncher.launch(requiredPermissions()) }
         )
         else -> Box(
             modifier = Modifier
@@ -198,8 +195,7 @@ private fun hasAudioPermission(context: android.content.Context): Boolean {
 /** Shown when the audio permission was denied. */
 @Composable
 private fun PermissionScreen(
-    onRequestAgain: () -> Unit,
-    onUseDemoOnly: () -> Unit
+    onRequestAgain: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -286,13 +282,6 @@ private fun PermissionScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Grant permission")
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onUseDemoOnly,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Continue with demo tracks only")
             }
             Spacer(Modifier.height(12.dp))
             Text(

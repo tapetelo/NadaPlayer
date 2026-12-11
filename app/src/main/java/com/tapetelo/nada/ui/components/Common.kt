@@ -56,15 +56,13 @@ import coil.compose.AsyncImage
 import com.tapetelo.nada.data.Playlist
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.data.SortMode
-import com.tapetelo.nada.ui.theme.NadaBurntOrange
-import com.tapetelo.nada.util.demoAccentColor
 import com.tapetelo.nada.util.formatDuration
 
 /**
- * Album cover: Coil image for device songs, warm gradient tile for demo
- * songs. Songs without album art (no URI, or the art fails to load)
- * show a deliberate placeholder — a music-note icon on a warm themed
- * tint — instead of an empty box.
+ * Album cover: Coil image over a warm placeholder tile. Songs
+ * without album art (no URI, or the art fails to load) show the
+ * placeholder — a music-note icon on a warm themed tint — instead
+ * of an empty box.
  */
 @Composable
 fun SongCover(
@@ -72,53 +70,32 @@ fun SongCover(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 10.dp
 ) {
-    if (song.isDemo) {
-        val accent = demoAccentColor(song)
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(cornerRadius))
-                .background(
-                    Brush.linearGradient(
-                        listOf(accent, NadaBurntOrange, Color(0xFF3A2412))
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.surfaceVariant
                     )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.MusicNote,
-                contentDescription = null,
-                tint = Color(0xFFF5E9D3),
-                modifier = Modifier.size(26.dp)
-            )
-        }
-    } else {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(cornerRadius))
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxSize(0.45f)
-            )
-            if (song.coverUri != null) {
-                AsyncImage(
-                    model = song.coverUri,
-                    contentDescription = "Cover of ${song.album}",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
                 )
-            }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.MusicNote,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+            modifier = Modifier.fillMaxSize(0.45f)
+        )
+        if (song.coverUri != null) {
+            AsyncImage(
+                model = song.coverUri,
+                contentDescription = "Cover of ${song.album}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
         }
     }
 }
@@ -257,28 +234,25 @@ fun SongRow(
                         onAddToPlaylist()
                     }
                 )
-                // Demo tracks are bundled assets and cannot be deleted.
-                if (!song.isDemo) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Delete",
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        }
-                    )
-                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            "Delete",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    }
+                )
                 DropdownMenuItem(
                     text = {
                         Text(if (isFavorite) "Remove from favorites" else "Add to favorites")

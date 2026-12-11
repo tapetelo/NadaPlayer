@@ -69,10 +69,9 @@ enum class SortMode(val label: String) {
 
 /** Urutkan daftar lagu sesuai [mode]. */
 fun List<Song>.sortedByMode(mode: SortMode): List<Song> = when (mode) {
-    SortMode.JUDUL -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+    SortMode.JUDUL -> sortedBy { it.title.lowercase() }
     SortMode.ARTIS -> sortedWith(
-        compareBy<Song>(String.CASE_INSENSITIVE_ORDER) { it.artist }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        compareBy<Song> { it.artist.lowercase() }.thenBy { it.title.lowercase() }
     )
     SortMode.TERBARU -> sortedByDescending { it.dateAdded }
     SortMode.DURASI -> sortedByDescending { it.durationMs }
@@ -100,7 +99,7 @@ fun List<Song>.groupAlbums(): List<AlbumGroup> =
                 songs = songs.sortedByMode(SortMode.JUDUL)
             )
         }
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        .sortedBy { it.name.lowercase() }
 
 /** Kelompokkan lagu per artis. */
 fun List<Song>.groupArtists(): List<ArtistGroup> =
@@ -108,4 +107,4 @@ fun List<Song>.groupArtists(): List<ArtistGroup> =
         .map { (name, songs) ->
             ArtistGroup(name = name, songs = songs.sortedByMode(SortMode.JUDUL))
         }
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        .sortedBy { it.name.lowercase() }

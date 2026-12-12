@@ -657,11 +657,12 @@ private fun SlimSeekBar(
 }
 
 /**
- * Shuffle / repeat toggle with an unmistakable on/off indicator in
- * both themes. The old tint-only state (primary vs muted) was nearly
- * invisible on the warm cream Light theme, so the active state now
- * gets a filled primary circle with a contrasting icon plus a dot
- * underneath; the inactive state stays muted but readable.
+ * Shuffle / repeat toggle. Per the user's feedback there is no
+ * filled circle: the active state is just a strong amber/burnt-
+ * orange icon (the theme primary, high contrast on both the warm
+ * cream Light theme and Dark) plus a small dot underneath; the
+ * inactive state stays muted but readable. Repeat-one keeps its
+ * "1" glyph, so all three repeat states stay distinguishable.
  */
 @Composable
 private fun TransportToggleButton(
@@ -675,26 +676,15 @@ private fun TransportToggleButton(
         modifier = Modifier.size(52.dp)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (active) MaterialTheme.colorScheme.primary
-                        else Color.Transparent
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = if (active) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                        .copy(alpha = 0.75f),
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Spacer(Modifier.height(3.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+                    .copy(alpha = 0.65f),
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.height(4.dp))
             Box(
                 modifier = Modifier
                     .size(5.dp)

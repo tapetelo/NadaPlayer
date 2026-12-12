@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -96,6 +97,8 @@ fun HomeScreen(
     onHistoryClick: () -> Unit = {},
     onFavoritesClick: () -> Unit = {},
     onMostPlayedClick: () -> Unit = {},
+    onRecentlyAddedClick: () -> Unit = {},
+    onSmartMixClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val recentlyAdded by viewModel.recentlyAdded.collectAsState()
@@ -187,25 +190,52 @@ fun HomeScreen(
                 )
             }
         } else {
-            // Recently added as a horizontal preview rail.
-            item { SectionHeader(title = "Recently added") }
+            // Recently added: two-row horizontal preview with an
+            // arrow to the full list (like the reference design).
             item {
-                SongRail(
-                    songs = recentlyAdded.take(30),
+                SectionHeader(
+                    title = "Recently added",
+                    action = {
+                        IconButton(onClick = onRecentlyAddedClick) {
+                            Icon(
+                                imageVector = Icons.Filled.ArrowForward,
+                                contentDescription = "See all recently added",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                )
+            }
+            item {
+                SongPreviewGrid(
+                    songs = recentlyAdded.take(20),
                     favoriteIds = favoriteIds,
                     currentSongId = playback.currentSongId,
                     onSongClick = { song ->
-                        onSongClick(song, recentlyAdded.take(30))
+                        onSongClick(song, recentlyAdded.take(100))
                     }
                 )
             }
 
-            // Smart mix below it, also horizontal: favorites + most
-            // played + recently played + random, refreshed daily.
+            // Smart mix below it, same two-row preview: favorites +
+            // most played + recently played + random, refreshed daily.
             if (smartMix.isNotEmpty()) {
-                item { SectionHeader(title = "Smart mix") }
                 item {
-                    SongRail(
+                    SectionHeader(
+                        title = "Smart mix",
+                        action = {
+                            IconButton(onClick = onSmartMixClick) {
+                                Icon(
+                                    imageVector = Icons.Filled.ArrowForward,
+                                    contentDescription = "See all smart mix",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    )
+                }
+                item {
+                    SongPreviewGrid(
                         songs = smartMix,
                         favoriteIds = favoriteIds,
                         currentSongId = playback.currentSongId,
@@ -218,23 +248,30 @@ fun HomeScreen(
 }
 
 /**
- * Horizontal preview rail of song cards (Recently added / Smart mix
- * on Home): cover (or the warm ♪ default art), title, artist.
- * Tapping a card plays it with the rail as the queue.
+ * Two-row horizontal preview (Recently added / Smart mix on Home),
+ * after the user's reference: wide rounded cards scrolling sideways
+ * in two rows, cover (or the warm ♪ default art) on the left,
+ * title + artist on the right. Tapping a card plays it with the
+ * section list as the queue; the header arrow opens the full list.
  */
 @Composable
-private fun SongRail(
+private fun SongPreviewGrid(
     songs: List<Song>,
     favoriteIds: Set<Long>,
     currentSongId: Long?,
     onSongClick: (Song) -> Unit
 ) {
-    LazyRow(
+    LazyHorizontalGrid(
+        rows = GridCells.Fixed(2),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(148.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 2.dp)
     ) {
         items(songs, key = { it.id }) { song ->
-            SongRailCard(
+            SongPreviewCard(
                 song = song,
                 isFavorite = song.id in favoriteIds,
                 isCurrent = song.id == currentSongId,
@@ -245,38 +282,37 @@ private fun SongRail(
 }
 
 @Composable
-private fun SongRailCard(
+private fun SongPreviewCard(
     song: Song,
     isFavorite: Boolean,
     isCurrent: Boolean,
     onClick: () -> Unit
 ) {
-    Column(
+    Row(
         modifier = Modifier
-            .width(132.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(292.dp)
+            .clip(RoundedCornerShape(20.dp))
             .background(
                 if (isCurrent)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                else Color.Transparent
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh
             )
             .clickable { onClick() }
-            .padding(6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
             SongCover(
                 song = song,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
+                modifier = Modifier.size(52.dp),
                 cornerRadius = 12.dp
             )
             if (isFavorite) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(24.dp)
+                        .padding(3.dp)
+                        .size(18.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.45f)),
                     contentAlignment = Alignment.Center
@@ -285,27 +321,29 @@ private fun SongRailCard(
                         imageVector = Icons.Filled.Favorite,
                         contentDescription = "Favorite",
                         tint = Color(0xFFFFC7D6),
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(11.dp)
                     )
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (isCurrent) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = song.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -327,7 +365,7 @@ private fun QuickActionButton(
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(54.dp)
                 .clip(CircleShape)
                 .background(circleColor),
             contentAlignment = Alignment.Center
@@ -336,13 +374,13 @@ private fun QuickActionButton(
                 imageVector = icon,
                 contentDescription = label,
                 tint = iconColor,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(25.dp)
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1
         )

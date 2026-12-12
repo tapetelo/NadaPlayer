@@ -92,7 +92,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.tapetelo.nada.audio.VisualizerTap
 import com.tapetelo.nada.data.NowPlayingStyle
 import com.tapetelo.nada.data.Song
@@ -837,42 +837,39 @@ private fun VinylRecord(
                 )
             }
             // Big center label: the circular album art is the only
-            // part that spins, on the still disc. Without art, our
-            // warm amber gradient and a cream music note stand in
-            // for the reference's placeholder (and spin the same way).
+            // part that spins, on the still disc. A song without
+            // cover art gets the default album art instead: our warm
+            // amber gradient with a big cream ♪ in the middle,
+            // spinning the same way. Note coverUri is non-null
+            // whenever the song has an album id, even when MediaStore
+            // has no actual artwork for it — so the fallback must
+            // also trigger when the image fails to load, not only
+            // when the URI is null.
             Box(
                 modifier = Modifier
                     .fillMaxSize(0.55f)
                     .align(Alignment.Center)
                     .rotate(angle)
                     .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(NadaAmber, NadaBurntOrange)
-                        )
-                    )
                     .border(2.dp, NadaCream.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (song.coverUri != null) {
-                    AsyncImage(
+                    SubcomposeAsyncImage(
                         model = song.coverUri,
                         contentDescription = "Cover of ${song.album}",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        loading = { DefaultAlbumArt() },
+                        error = { DefaultAlbumArt() }
                     )
                 } else {
-                    Icon(
-                        Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        tint = NadaCream,
-                        modifier = Modifier.fillMaxSize(0.42f)
-                    )
+                    DefaultAlbumArt()
                 }
                 // Spindle hole with a cream ring.
                 Box(
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF17100B))
                         .border(2.dp, NadaCream.copy(alpha = 0.8f), CircleShape)
@@ -1032,6 +1029,31 @@ private fun VinylRecord(
     }
 }
 
+/**
+ * Default album art for songs without a cover: the warm amber
+ * gradient with a big cream ♪ right in the middle. Fills whatever
+ * shape the parent clips it to (the circular vinyl label or the
+ * square cover).
+ */
+@Composable
+private fun DefaultAlbumArt(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(listOf(NadaAmber, NadaBurntOrange))
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Filled.MusicNote,
+            contentDescription = null,
+            tint = NadaCream,
+            modifier = Modifier.fillMaxSize(0.52f)
+        )
+    }
+}
+
 /** Tonearm angle (degrees) with the needle on the outer groove. */
 private const val ARM_PLAYING_ANGLE = 150.6f
 
@@ -1053,19 +1075,21 @@ private fun SquareCover(
         contentAlignment = Alignment.Center
     ) {
         if (song.coverUri != null) {
-            AsyncImage(
+            SubcomposeAsyncImage(
                 model = song.coverUri,
                 contentDescription = "Cover of ${song.album}",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                loading = { DefaultAlbumArt() },
+                error = { DefaultAlbumArt() }
             )
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    Icons.Filled.Album,
+                    Icons.Filled.MusicNote,
                     contentDescription = null,
                     tint = NadaCream,
-                    modifier = Modifier.size(72.dp)
+                    modifier = Modifier.size(96.dp)
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(

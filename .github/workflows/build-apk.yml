@@ -86,10 +86,11 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.4:
-          - Smooth tab-bar drag reordering without overlapping rows: displaced rows glide to their new slots, the dragged row stays opaque and elevated, and slot labels stay consistent while you drag.
-          - Songs removed from the sidebar (it is still available as a bottom-bar tab).
-          - Redesigned vinyl Now Playing in the warm retro palette: a large grooved disc with a spinning album-art center label on a still vinyl disc with an animated tonearm. The cream/amber tonearm swings onto the record while playing and lifts away when paused, and the label spins down smoothly on pause.
+          What's new in v1.3.5:
+          - Default album art with a big cream ♪ in the center of the vinyl when a song has no cover (the same warm amber default art now shows in the mini player and song lists too).
+          - The mini player stays: your last queue, song, and position are restored when you reopen the app after closing it, paused and ready to resume — tap the mini player to jump back into Now Playing. Swiping the app away while music is playing still keeps playback and the notification going.
+
+          From v1.3.4: smooth tab-bar drag reordering without overlapping rows; Songs removed from the sidebar (still available as a bottom-bar tab); redesigned vinyl Now Playing in the warm retro palette — a large grooved disc with a spinning album-art center label on a still vinyl disc with an animated cream/amber tonearm that swings onto the record while playing and lifts away when paused.
 
           From v1.3.3: tapping the media notification (from the notification shade or the lock screen) opens the app, straight to Now Playing.
 

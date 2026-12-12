@@ -52,11 +52,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.tapetelo.nada.data.Playlist
 import com.tapetelo.nada.data.Song
 import com.tapetelo.nada.data.SortMode
+import com.tapetelo.nada.ui.theme.NadaAmber
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
+import com.tapetelo.nada.ui.theme.NadaCream
 import com.tapetelo.nada.util.formatDuration
 
 /**
@@ -75,27 +77,26 @@ fun SongCover(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
             .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
+                Brush.linearGradient(listOf(NadaAmber, NadaBurntOrange))
             ),
         contentAlignment = Alignment.Center
     ) {
+        // Default album art: big cream ♪ on the warm amber gradient,
+        // shown whenever the song has no cover or it fails to load.
         Icon(
             imageVector = Icons.Filled.MusicNote,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-            modifier = Modifier.fillMaxSize(0.45f)
+            tint = NadaCream,
+            modifier = Modifier.fillMaxSize(0.55f)
         )
         if (song.coverUri != null) {
-            AsyncImage(
+            SubcomposeAsyncImage(
                 model = song.coverUri,
                 contentDescription = "Cover of ${song.album}",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                loading = {},
+                error = {}
             )
         }
     }
@@ -113,27 +114,24 @@ fun CoverImage(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
             .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.secondaryContainer
-                    )
-                )
+                Brush.linearGradient(listOf(NadaAmber, NadaBurntOrange))
             ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Filled.MusicNote,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-            modifier = Modifier.size(28.dp)
+            tint = NadaCream,
+            modifier = Modifier.fillMaxSize(0.55f)
         )
         if (coverUri != null) {
-            AsyncImage(
+            SubcomposeAsyncImage(
                 model = coverUri,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                loading = {},
+                error = {}
             )
         }
     }

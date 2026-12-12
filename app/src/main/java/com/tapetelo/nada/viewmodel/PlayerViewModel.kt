@@ -16,6 +16,7 @@ import com.tapetelo.nada.data.AlbumGroup
 import com.tapetelo.nada.data.AppSettings
 import com.tapetelo.nada.data.ArtistGroup
 import com.tapetelo.nada.data.NowPlayingStyle
+import com.tapetelo.nada.data.PlaybackRestoreState
 import com.tapetelo.nada.data.SettingsRepository
 import com.tapetelo.nada.data.ThemeMode
 import com.tapetelo.nada.data.FolderGroup
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -161,6 +163,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             // references behind.
             repository.cleanupLegacyReferences()
             purgeStaleQueueItems(songs.map { it.id }.toSet())
+            // Bring back the last queue (paused) so the mini player
+            // is there right away when the app is reopened.
+            maybeRestorePlayback()
         }
     }
 
@@ -192,6 +197,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         } else if (wasPlaying && !player.isPlaying) {
             player.play()
         }
+        persistPlaybackState()
     }
 
     /** Reload the library without flashing the loading state. */
@@ -242,6 +248,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
         }
+        persistPlaybackState()
         refreshLibrarySilently()
     }
 
@@ -356,9 +363,120 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             queue.getOrNull(state.currentIndex)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    // -----------------------------------------------------------------------
+    // Playback restore (mini player survives closing the app)
+    // -----------------------------------------------------------------------
+
+    /** Saved state read once at startup; null until loaded. */
+    private var savedRestoreState: PlaybackRestoreState? = null
+
+    /** True once a restore was applied or ruled out for this session. */
+    private var restoreAttempted = false
+
+    /** True while applying a restore, to skip play-history recording. */
+    private var restoring = false
+
+    /**
+     * Persist the current queue/index/position so reopening the app
+     * brings the mini player back. An empty queue clears the saved
+     * state — but only after the startup restore had its chance, so
+     * a fresh ViewModel never wipes the saved state before reading it.
+     */
+    private fun persistPlaybackState() {
+        val queue = _queue.value
+        if (queue.isEmpty()) {
+            if (restoreAttempted) {
+                viewModelScope.launch {
+                    settingsRepository.clearPlaybackRestoreState()
+                }
+            }
+            return
+        }
+        val player = controller
+        val index = (player?.currentMediaItemIndex
+            ?: _playbackState.value.currentIndex)
+            .coerceIn(0, queue.lastIndex)
+        val state = PlaybackRestoreState(
+            queueSongIds = queue.map { it.id },
+            currentIndex = index,
+            positionMs = (player?.currentPosition
+                ?: _playbackState.value.positionMs).coerceAtLeast(0L),
+            shuffleEnabled = player?.shuffleModeEnabled
+                ?: _playbackState.value.shuffleEnabled,
+            repeatMode = player?.repeatMode
+                ?: _playbackState.value.repeatMode
+        )
+        viewModelScope.launch {
+            settingsRepository.savePlaybackRestoreState(state)
+        }
+    }
+
+    /**
+     * Restore the last queue in a paused, ready-to-resume state so
+     * the mini player shows immediately when the app is reopened
+     * after being closed. Runs once, as soon as the library, the
+     * controller, and the saved state are all available. Does
+     * nothing when the service is already playing (that queue wins)
+     * or when the user already started something. Songs that were
+     * deleted from the library are skipped safely.
+     */
+    private fun maybeRestorePlayback() {
+        if (restoreAttempted) return
+        val saved = savedRestoreState ?: return
+        val player = controller ?: return
+        if (_allSongs.value.isEmpty() && _isLoading.value) return
+        restoreAttempted = true
+        if (saved.queueSongIds.isEmpty()) return
+        if (player.mediaItemCount > 0 || _queue.value.isNotEmpty()) return
+
+        val songsById = _allSongs.value.associateBy { it.id }
+        val restored = mutableListOf<Song>()
+        var restoredIndex = -1
+        saved.queueSongIds.forEachIndexed { index, id ->
+            val song = songsById[id] ?: return@forEachIndexed
+            if (index == saved.currentIndex) restoredIndex = restored.size
+            restored.add(song)
+        }
+        if (restored.isEmpty()) {
+            // Nothing resolved (e.g. library permission not granted
+            // yet): keep the saved state for a later launch instead
+            // of wiping it.
+            return
+        }
+        val safeIndex = if (restoredIndex >= 0) restoredIndex
+        else saved.currentIndex.coerceIn(0, restored.lastIndex)
+        val current = restored[safeIndex]
+        val position = saved.positionMs
+            .coerceIn(0L, current.durationMs.coerceAtLeast(0L))
+
+        restoring = true
+        _queue.value = restored
+        player.shuffleModeEnabled = saved.shuffleEnabled
+        player.repeatMode = saved.repeatMode
+        player.setMediaItems(
+            restored.map { songToMediaItem(it) }, safeIndex, position
+        )
+        player.prepare()
+        player.pause()
+        _playbackState.value = _playbackState.value.copy(
+            isPlaying = false,
+            currentIndex = safeIndex,
+            currentSongId = current.id,
+            positionMs = position,
+            durationMs = current.durationMs,
+            shuffleEnabled = saved.shuffleEnabled,
+            repeatMode = saved.repeatMode
+        )
+        restoring = false
+        persistPlaybackState()
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playbackState.value = _playbackState.value.copy(isPlaying = isPlaying)
+            // Save where we left off whenever playback pauses, so
+            // closing the app afterwards loses nothing.
+            if (!isPlaying) persistPlaybackState()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -370,18 +488,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 positionMs = 0L,
                 durationMs = player.duration.coerceAtLeast(0L)
             )
-            if (songId != null) {
+            if (songId != null && !restoring) {
                 viewModelScope.launch { repository.recordPlay(songId) }
             }
+            if (!restoring) persistPlaybackState()
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
             _playbackState.value = _playbackState.value.copy(repeatMode = repeatMode)
+            if (!restoring) persistPlaybackState()
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _playbackState.value =
                 _playbackState.value.copy(shuffleEnabled = shuffleModeEnabled)
+            if (!restoring) persistPlaybackState()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -402,6 +523,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         loadLibrary()
         connectController()
         startPositionPolling()
+        viewModelScope.launch {
+            savedRestoreState =
+                settingsRepository.playbackRestoreState.first()
+            maybeRestorePlayback()
+        }
     }
 
     private fun connectController() {
@@ -441,6 +567,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             isBuffering = player.playbackState == Player.STATE_BUFFERING
         )
         rebuildQueueFromController()
+        maybeRestorePlayback()
     }
 
     /**
@@ -473,6 +600,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Poll position/duration every 500 ms while the controller is ready. */
     private fun startPositionPolling() {
         viewModelScope.launch {
+            var tick = 0
             while (true) {
                 delay(500L)
                 val player = controller ?: continue
@@ -484,6 +612,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     currentIndex = player.currentMediaItemIndex,
                     isPlaying = player.isPlaying
                 )
+                // Keep the saved restore position fresh while playing
+                // (every ~5 s), so even a force-close loses little.
+                tick++
+                if (tick % 10 == 0 && player.isPlaying) {
+                    persistPlaybackState()
+                }
             }
         }
     }
@@ -523,6 +657,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             positionMs = 0L,
             durationMs = songs[safeIndex].durationMs
         )
+        // A fresh queue supersedes any pending startup restore.
+        restoreAttempted = true
+        persistPlaybackState()
     }
 
     /** Play [song] within the context of [contextList] (defaults to visible list). */
@@ -558,6 +695,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs.coerceAtLeast(0L))
         _playbackState.value = _playbackState.value.copy(positionMs = positionMs)
+        persistPlaybackState()
     }
 
     fun jumpToQueueIndex(index: Int) {
@@ -565,6 +703,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (index !in _queue.value.indices) return
         player.seekTo(index, 0L)
         player.play()
+        persistPlaybackState()
     }
 
     /** Remove the queue item at [index]. Removing the playing song advances playback. */
@@ -578,6 +717,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             currentIndex = player.currentMediaItemIndex,
             currentSongId = player.currentMediaItem?.mediaId?.toLongOrNull()
         )
+        persistPlaybackState()
     }
 
     /**
@@ -595,6 +735,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 currentIndex = -1,
                 currentSongId = null
             )
+            persistPlaybackState()
             return
         }
         val count = player.mediaItemCount
@@ -609,6 +750,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             currentIndex = 0,
             currentSongId = current.id
         )
+        persistPlaybackState()
     }
 
     /** Insert [song] right after the current item ("Play next"). */
@@ -622,6 +764,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val newQueue = _queue.value.toMutableList().apply { add(insertAt, song) }
         _queue.value = newQueue
         player.addMediaItem(insertAt, songToMediaItem(song))
+        persistPlaybackState()
     }
 
     fun toggleShuffle() {
@@ -679,6 +822,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        persistPlaybackState()
         controller?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controller = null

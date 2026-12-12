@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +57,21 @@ data class EqState(
     val bassStrength: Int = 500,
     val virtualizerEnabled: Boolean = false,
     val virtualizerStrength: Int = 500
+)
+
+/**
+ * Last playback state, persisted so the mini player (and the whole
+ * queue) comes back when the app is reopened after being closed.
+ * [queueSongIds] are MediaStore song ids in queue order;
+ * [currentIndex] points into that list; [positionMs] is where the
+ * current song left off.
+ */
+data class PlaybackRestoreState(
+    val queueSongIds: List<Long> = emptyList(),
+    val currentIndex: Int = -1,
+    val positionMs: Long = 0L,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = 0
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
@@ -135,6 +151,43 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Last playback state (mini player restore after reopening the app)
+    // -----------------------------------------------------------------------
+
+    val playbackRestoreState: Flow<PlaybackRestoreState> = dataStore.data.map { prefs ->
+        PlaybackRestoreState(
+            queueSongIds = prefs[KEY_RESTORE_QUEUE_IDS]
+                ?.split(",")
+                ?.mapNotNull { it.trim().toLongOrNull() }
+                ?: emptyList(),
+            currentIndex = prefs[KEY_RESTORE_INDEX] ?: -1,
+            positionMs = prefs[KEY_RESTORE_POSITION_MS] ?: 0L,
+            shuffleEnabled = prefs[KEY_RESTORE_SHUFFLE] ?: false,
+            repeatMode = prefs[KEY_RESTORE_REPEAT] ?: 0
+        )
+    }
+
+    suspend fun savePlaybackRestoreState(state: PlaybackRestoreState) {
+        dataStore.edit { prefs ->
+            prefs[KEY_RESTORE_QUEUE_IDS] = state.queueSongIds.joinToString(",")
+            prefs[KEY_RESTORE_INDEX] = state.currentIndex
+            prefs[KEY_RESTORE_POSITION_MS] = state.positionMs
+            prefs[KEY_RESTORE_SHUFFLE] = state.shuffleEnabled
+            prefs[KEY_RESTORE_REPEAT] = state.repeatMode
+        }
+    }
+
+    suspend fun clearPlaybackRestoreState() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_RESTORE_QUEUE_IDS)
+            prefs.remove(KEY_RESTORE_INDEX)
+            prefs.remove(KEY_RESTORE_POSITION_MS)
+            prefs.remove(KEY_RESTORE_SHUFFLE)
+            prefs.remove(KEY_RESTORE_REPEAT)
+        }
+    }
+
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_SHOW_BOTTOM_BAR = booleanPreferencesKey("show_bottom_bar")
@@ -147,5 +200,10 @@ class SettingsRepository(context: Context) {
         val KEY_EQ_BASS_STRENGTH = intPreferencesKey("eq_bass_strength")
         val KEY_EQ_VIRT_ENABLED = booleanPreferencesKey("eq_virtualizer_enabled")
         val KEY_EQ_VIRT_STRENGTH = intPreferencesKey("eq_virtualizer_strength")
+        val KEY_RESTORE_QUEUE_IDS = stringPreferencesKey("restore_queue_song_ids")
+        val KEY_RESTORE_INDEX = intPreferencesKey("restore_current_index")
+        val KEY_RESTORE_POSITION_MS = longPreferencesKey("restore_position_ms")
+        val KEY_RESTORE_SHUFFLE = booleanPreferencesKey("restore_shuffle_enabled")
+        val KEY_RESTORE_REPEAT = intPreferencesKey("restore_repeat_mode")
     }
 }

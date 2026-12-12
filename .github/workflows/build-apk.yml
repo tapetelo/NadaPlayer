@@ -91,6 +91,7 @@ jobs:
           - Home now shows Recently added below the quick actions (newest songs on your device first); the old Recently played / Most played / Favorites rows moved behind the new buttons.
           - Audio settings (Settings → Audio settings): Crossfade blends the end of each song into the next with a smooth ~4 second overlap, and Gapless switches between seamless back-to-back playback and a short pause between songs. Both apply immediately and are remembered; crossfade takes over while it is on.
           - Search boxes on Albums (by album or artist) and Playlists (by name), matching the Songs search with a clear button.
+          - Now Playing at the top of the sidebar, with the current song title under it — tap to jump straight to the player.
 
           From v1.3.9: the custom soft bass boost returned, fixed and verified on a real phone; splash screen with the big Nada Player icon on the warm dark-brown background.
 

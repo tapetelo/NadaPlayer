@@ -466,6 +466,11 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
                     showSettings = true
                     showTabBarSettings = false
                     closeDrawer()
+                },
+                currentSongTitle = currentSong?.title,
+                onNowPlayingClick = {
+                    closeDrawer()
+                    showNowPlaying = true
                 }
             )
         }
@@ -772,9 +777,9 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
 /**
  * Sidebar content: app header, navigation items, version footer.
  *
- * Drawer entries: Folders, Genres, Favorites, Queue, then Equalizer
- * and Settings. Home, Songs, Albums, Artists, and Playlists are
- * reached from the bottom bar instead.
+ * Drawer entries: Now Playing first, then Folders, Genres,
+ * Favorites, Queue, Equalizer, and Settings. Home, Songs, Albums,
+ * Artists, and Playlists are reached from the bottom bar instead.
  */
 @Composable
 private fun NadaDrawerContent(
@@ -783,7 +788,9 @@ private fun NadaDrawerContent(
     showSettings: Boolean,
     onSelectTab: (NadaTab) -> Unit,
     onEqualizerClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    currentSongTitle: String? = null,
+    onNowPlayingClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val versionName = remember {
@@ -844,6 +851,40 @@ private fun NadaDrawerContent(
             }
 
             Spacer(Modifier.height(20.dp))
+
+            // Now Playing sits at the very top of the sidebar. It
+            // opens the same screen as tapping the mini player
+            // (which shows its empty state when nothing is queued).
+            NavigationDrawerItem(
+                label = {
+                    Column {
+                        Text("Now Playing")
+                        if (currentSongTitle != null) {
+                            Text(
+                                text = currentSongTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                selected = false,
+                onClick = onNowPlayingClick,
+                icon = {
+                    Icon(
+                        Icons.Filled.Album,
+                        contentDescription = "Now Playing"
+                    )
+                },
+                colors = itemColors,
+                modifier = Modifier.padding(vertical = 2.dp)
+            )
+
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(8.dp))
 
             DrawerTabs.forEach { tab ->
                 NavigationDrawerItem(

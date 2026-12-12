@@ -14,7 +14,7 @@ A warm retro vinyl music player for your local library — spinning records, amb
 - **Background playback** with Media3: notification controls, lockscreen controls, headset buttons, audio focus, and auto-pause when headphones are unplugged.
 - **Now Playing**: a spinning vinyl record with your album art as the center label, warm gradient background tinted from your cover, a real-time visualizer that reacts to the actual music signal (no microphone permission needed), seekbar, shuffle, repeat (off / all / one), queue, swipe cover for next/previous, persistent mini-player.
 - **Favorites & playlists**: mark favorites, build your own playlists, plus **Recently played** and **Most played** sections (stored with Room).
-- **Equalizer**: system equalizer presets and band sliders, Bass Boost, and Virtualizer — reachable from Now Playing and from the sidebar.
+- **Equalizer**: system equalizer presets and upright band sliders, a custom soft bass boost (warm low-shelf DSP around 100 Hz, the same on every phone), and Virtualizer — reachable from Now Playing and from the sidebar.
 - **Lyrics**: synced local `.lrc` files next to your music, with the active line highlighted.
 - **Sleep timer** and **playback speed** from 0.5x to 2x.
 - **Warm retro vinyl** design in the dark theme: deep brown, cream, and amber. Typography uses your device system font. UI language: English.

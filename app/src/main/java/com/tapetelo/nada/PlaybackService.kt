@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.tapetelo.nada.audio.SoftBassBoostProcessor
 import com.tapetelo.nada.audio.VisualizerTap
 import com.tapetelo.nada.eq.AudioEffectsManager
 import com.tapetelo.nada.widget.NadaWidgetProvider
@@ -45,9 +46,11 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        // Tap the real PCM signal for the Now Playing visualizer: a
-        // TeeAudioProcessor copies every buffer to VisualizerTap
-        // without altering the sound (no RECORD_AUDIO needed).
+        // Audio chain: the custom soft bass boost (low-shelf DSP, see
+        // SoftBassBoost.kt) runs first, then a TeeAudioProcessor
+        // copies every buffer to VisualizerTap for the Now Playing
+        // visualizer — so the visualizer and vinyl glow reflect the
+        // boosted bass (no RECORD_AUDIO needed).
         @OptIn(UnstableApi::class)
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -58,7 +61,12 @@ class PlaybackService : MediaSessionService() {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(TeeAudioProcessor(VisualizerTap.sink)))
+                    .setAudioProcessors(
+                        arrayOf(
+                            SoftBassBoostProcessor(),
+                            TeeAudioProcessor(VisualizerTap.sink)
+                        )
+                    )
                     .build()
             }
         }

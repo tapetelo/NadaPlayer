@@ -1,9 +1,9 @@
 package com.tapetelo.nada.eq
 
 import android.content.Context
-import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
+import com.tapetelo.nada.audio.SoftBass
 import com.tapetelo.nada.data.EqState
 import com.tapetelo.nada.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -22,8 +22,10 @@ data class EqBand(
 )
 
 /**
- * App-level owner of the Android audio effects (Equalizer, BassBoost,
- * Virtualizer).
+ * App-level owner of the audio effects: the Android Equalizer and
+ * Virtualizer, plus the custom soft bass boost DSP (see SoftBass —
+ * the device BassBoost effect is no longer used, so the bass lift
+ * sounds the same warm way on every phone).
  *
  * The effects live here — attached by [com.tapetelo.nada.PlaybackService]
  * to the player's audio session — and NOT in the Equalizer screen. The
@@ -58,14 +60,15 @@ object AudioEffectsManager {
     private val _bandLevelRange = MutableStateFlow(-1500..1500)
     val bandLevelRange: StateFlow<IntRange> = _bandLevelRange.asStateFlow()
 
-    private val _bassAvailable = MutableStateFlow(false)
+    // The custom DSP bass boost is always available (it does not
+    // depend on the phone's audio-effect stack).
+    private val _bassAvailable = MutableStateFlow(true)
     val bassAvailable: StateFlow<Boolean> = _bassAvailable.asStateFlow()
 
     private val _virtualizerAvailable = MutableStateFlow(false)
     val virtualizerAvailable: StateFlow<Boolean> = _virtualizerAvailable.asStateFlow()
 
     private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
     private var attachedSessionId = 0
 
@@ -117,13 +120,6 @@ object AudioEffectsManager {
             _available.value = false
         }
         try {
-            bassBoost = BassBoost(0, audioSessionId)
-            _bassAvailable.value = true
-        } catch (_: Exception) {
-            bassBoost = null
-            _bassAvailable.value = false
-        }
-        try {
             virtualizer = Virtualizer(0, audioSessionId)
             _virtualizerAvailable.value = true
         } catch (_: Exception) {
@@ -149,7 +145,6 @@ object AudioEffectsManager {
         releaseEffects()
         attachedSessionId = 0
         _available.value = false
-        _bassAvailable.value = false
         _virtualizerAvailable.value = false
         _bands.value = emptyList()
     }
@@ -244,15 +239,12 @@ object AudioEffectsManager {
         } catch (_: Exception) {
             // ignore: effect stack may reject while session changes
         }
-        try {
-            bassBoost?.let {
-                val on = state.enabled && state.bassEnabled
-                it.enabled = on
-                if (on) it.setStrength(state.bassStrength.coerceIn(0, 1000).toShort())
-            }
-        } catch (_: Exception) {
-            // ignore
-        }
+        // Custom soft bass boost: same saved switch/slider as before,
+        // master Equalizer switch still gates it.
+        SoftBass.setTarget(
+            enabled = state.enabled && state.bassEnabled,
+            strength = state.bassStrength
+        )
         try {
             virtualizer?.let {
                 val on = state.enabled && state.virtualizerEnabled
@@ -313,10 +305,8 @@ object AudioEffectsManager {
 
     private fun releaseEffects() {
         try { equalizer?.release() } catch (_: Exception) { }
-        try { bassBoost?.release() } catch (_: Exception) { }
         try { virtualizer?.release() } catch (_: Exception) { }
         equalizer = null
-        bassBoost = null
         virtualizer = null
     }
 }

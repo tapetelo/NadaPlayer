@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -58,11 +59,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.tapetelo.nada.eq.AudioEffectsManager
 import com.tapetelo.nada.eq.EqBand
 import com.tapetelo.nada.lyrics.LrcLine
@@ -79,11 +85,39 @@ private fun NadaSheet(
     content: @Composable () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val surfaceColor = MaterialTheme.colorScheme.surface
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = surfaceColor
     ) {
+        // The sheet lives in its own dialog window, which does not
+        // inherit the activity's transparent bars or icon appearance —
+        // left alone, the navigation bar turns bright white with dark
+        // icons under a dark sheet. Match the dialog window's bars to
+        // the sheet surface so the bottom edge is seamless in both
+        // themes (dark brown + light icons, cream + dark icons).
+        val view = LocalView.current
+        SideEffect {
+            var parent = view.parent
+            var dialogWindow: android.view.Window? = null
+            while (parent != null) {
+                if (parent is DialogWindowProvider) {
+                    dialogWindow = parent.window
+                    break
+                }
+                parent = (parent as? android.view.View)?.parent
+            }
+            dialogWindow?.let { window ->
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = surfaceColor.toArgb()
+                val lightBars = surfaceColor.luminance() > 0.5f
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightNavigationBars = lightBars
+                    isAppearanceLightStatusBars = lightBars
+                }
+            }
+        }
         // Cap the sheet below the full screen height and make the content
         // area scrollable, so tall content (e.g. the Equalizer) is never
         // cut off at the bottom edge: the header stays fixed while the
@@ -119,9 +153,11 @@ private fun NadaSheet(
                     .padding(horizontal = 20.dp)
             ) {
                 content()
-                // Breathing room plus the navigation-bar inset, inside the
-                // scrollable area so the last control clears the bar.
-                Spacer(Modifier.navigationBarsPadding().height(24.dp))
+                // A little breathing room plus the navigation-bar
+                // inset, inside the scrollable area so the last
+                // control clears the bar without leaving a thick
+                // empty strip along the sheet's bottom edge.
+                Spacer(Modifier.navigationBarsPadding().height(12.dp))
             }
         }
     }
@@ -524,9 +560,11 @@ private fun EqBandColumn(band: EqBand, storedLevel: Int, range: IntRange) {
 
 /**
  * Slim vertical slider: a 4 dp rounded-end track with a round 16 dp
- * thumb, matching the Now Playing seek bar. The amber fill runs from
- * the center (0 dB) to the thumb, with a small center tick. The touch
- * area is a comfortable 44 dp wide and 180 dp tall; tap or drag.
+ * thumb, matching the Now Playing seek bar. The amber fill runs all
+ * the way from the bottom of the track up to the thumb — the same
+ * filled-line look as the horizontal Virtualizer/Bass sliders — with
+ * a small tick marking the center (0 dB). The touch area is a
+ * comfortable 44 dp wide and 180 dp tall; tap or drag.
  */
 @Composable
 private fun VerticalSlimSlider(
@@ -581,10 +619,10 @@ private fun VerticalSlimSlider(
                 .clip(RoundedCornerShape(2.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         )
-        // Amber fill from the center (0 dB) to the thumb.
-        val fillTop = trackHeight * (1f - maxOf(fraction, centerFraction))
-        val fillHeight =
-            trackHeight * kotlin.math.abs(fraction - centerFraction)
+        // Amber fill from the bottom of the track up to the thumb,
+        // like the horizontal Virtualizer slider's filled line.
+        val fillTop = trackHeight * (1f - fraction)
+        val fillHeight = trackHeight * fraction
         Box(
             modifier = Modifier
                 .offset(y = fillTop)

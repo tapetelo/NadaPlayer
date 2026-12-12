@@ -86,11 +86,13 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.6:
-          - Equalizer bands now stand upright like a classic equalizer, and every slider (EQ bands, Bass boost, Virtualizer) is a slim progress-bar style track with rounded ends and a round thumb.
-          - Sleep timer can now be set manually: pick any custom duration from 1 to 180 minutes with the stepper or slim slider, next to the presets.
-          - Removed the center hole from the vinyl label, so the album art (and the default ♪ art) shows clean in the middle of the disc.
-          - Home-screen widget: add Nada Player to your home screen to see the current song with album art (default ♪ art when a song has no cover) and previous / play-pause / next controls. Tap the widget to open Now Playing; the play button even restores your last queue after the app was closed.
+          What's new in v1.3.7:
+          - Bass boost is now a custom soft low-shelf DSP (~100 Hz) built into the player, replacing the device bass effect — a warmer, fuller low end that sounds the same on every phone. Your saved bass switch and slider position carry over.
+          - Equalizer band sliders now fill from the bottom like the virtualizer slider: the amber line runs all the way from the base of each upright band up to its thumb.
+          - The navigation bar now matches the theme while sheets are open (no more bright white bar under the dark equalizer).
+          - The home-screen widget is now 4x1: one compact row with album art, title/artist, and previous / play-pause / next. If you already placed the old widget, remove and re-add it to get the new size.
+
+          From v1.3.6: equalizer bands stand upright like a classic equalizer with slim rounded-end sliders; sleep timer can be set manually (custom 1-180 minutes); removed the center hole from the vinyl label; home-screen widget with playback controls that restores your last queue.
 
           From v1.3.5:
           - Default album art with a big cream ♪ in the center of the vinyl when a song has no cover (the same warm amber default art now shows in the mini player and song lists too).

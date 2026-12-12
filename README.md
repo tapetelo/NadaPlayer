@@ -22,34 +22,11 @@ A warm retro vinyl music player for your local library — spinning records, amb
 
 ## Download & install
 
-1. Open the [Releases](../../releases) page and download `NadaPlayer-v1.3.0.apk`.
+1. Open the [Releases](../../releases) page to download `Nada Player`.
 2. On Android 13, allow installs from your browser or file manager: **Settings → Apps → Special app access → Install unknown apps** → enable it for that app.
 3. Open the APK and tap **Install**. Grant the music permission when asked.
-4. (Optional) Verify the download with `NadaPlayer-v1.3.0.apk.sha256`.
 
 Requires Android 8.0 (API 26) or newer. Updates install in place and keep your playlists, favorites, and settings.
-
-## Build it yourself
-
-Requirements: JDK 17 and the Android SDK (compile SDK 35).
-
-```bash
-./gradlew assembleRelease
-```
-
-For a signed release build, provide your keystore via environment variables:
-
-```bash
-export KEYSTORE_PATH=/path/to/keystore.jks
-export KEYSTORE_PASSWORD=<redacted>
-export KEY_ALIAS=...
-export KEY_PASSWORD=<redacted>
-./gradlew assembleRelease
-```
-
-Without those variables the release build falls back to the debug signing key, which is fine for local testing.
-
-Tech stack: Kotlin, Jetpack Compose (Material 3), Media3 (ExoPlayer + MediaSessionService), Room, DataStore, Coil, Palette.
 
 ## License
 

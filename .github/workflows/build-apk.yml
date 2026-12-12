@@ -86,9 +86,14 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.4.0:
+          What's new in v1.4.1:
+          - Shuffle and repeat indicators are easy to see in the Light theme now: the active icon turns amber with a small dot under it (no filled circle), in both Light and Dark.
+          - Notification player controls gain Shuffle on the left and Favorite (heart) on the right, both reflecting the current state live from the shade and lock screen. The media notification now disappears when music is paused and comes back when you press play.
+          - Home previews: Recently added and the new Smart mix (a daily blend of your favorites, most played, recently played, and random picks) show as two-row horizontal cards with an arrow to the full list (Play all / Shuffle), and the pastel quick-action circles are a touch smaller.
+
+          From v1.4.0:
           - Home quick actions: four pastel circle buttons at the top of Home — History (recently played), Favorites, Most played, and Shuffle (plays your whole library shuffled) — each opening its list or starting playback right away.
-          - Home now shows Recently added below the quick actions (newest songs on your device first); the old Recently played / Most played / Favorites rows moved behind the new buttons.
+          - Home shows Recently added below the quick actions (newest songs on your device first); the old Recently played / Most played / Favorites rows moved behind the new buttons.
           - Audio settings (Settings → Audio settings): Crossfade blends the end of each song into the next with a smooth ~4 second overlap, and Gapless switches between seamless back-to-back playback and a short pause between songs. Both apply immediately and are remembered; crossfade takes over while it is on.
           - Search boxes on Albums (by album or artist) and Playlists (by name), matching the Songs search with a clear button.
           - Now Playing at the top of the sidebar, with the current song title under it — tap to jump straight to the player.

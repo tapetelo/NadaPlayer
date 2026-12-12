@@ -679,16 +679,16 @@ private fun ActionButton(
 /**
  * Warm retro vinyl, redesigned after the user's reference player but
  * kept in Nada Player's palette: a large warm-black grooved disc, a
- * big circular album-art label (about 55% of the disc) that spins
- * with the record, and a cream/amber tonearm on the right whose
+ * big circular album-art label (about 55% of the disc) that is
+ * the only part that spins — the disc itself stays still — and a
+ * cream/amber tonearm on the right whose
  * needle swings onto the outer groove while playing and lifts away
  * to its rest position while paused.
  *
  * The established glow treatment is kept, more subtly: a cover-tinted
  * halo behind the disc that breathes with the bass, and a stationary
- * cream sheen/rim light above the disc (fixed light source while the
- * grooves and label rotate underneath). The spin itself eases up and
- * down with play/pause instead of snapping.
+ * cream sheen/rim light above the still disc. The label spin eases
+ * up and down with play/pause instead of snapping.
  *
  * Everything is drawn with Canvas/Compose — no bitmap assets — and
  * the tonearm layer has no pointer input, so swipe gestures on the
@@ -782,13 +782,12 @@ private fun VinylRecord(
             )
         }
 
-        // The disc itself (rotates with the label inside it).
+        // The disc itself stays still; only the center label spins.
         Box(
             modifier = Modifier
                 .size(discDiameter)
                 .align(Alignment.Center)
                 .offset(x = discOffsetX, y = discOffsetY)
-                .rotate(angle)
                 .shadow(18.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color(0xFF17100B))
@@ -837,13 +836,15 @@ private fun VinylRecord(
                     style = Stroke(width = 2f)
                 )
             }
-            // Big center label: circular album art spinning with the
-            // disc. Without art, our warm amber gradient and a cream
-            // music note stand in for the reference's placeholder.
+            // Big center label: the circular album art is the only
+            // part that spins, on the still disc. Without art, our
+            // warm amber gradient and a cream music note stand in
+            // for the reference's placeholder (and spin the same way).
             Box(
                 modifier = Modifier
                     .fillMaxSize(0.55f)
                     .align(Alignment.Center)
+                    .rotate(angle)
                     .clip(CircleShape)
                     .background(
                         Brush.linearGradient(
@@ -879,10 +880,8 @@ private fun VinylRecord(
             }
         }
 
-        // Stationary light over the spinning disc: a fixed cream wedge
-        // and sheen (light source stays put while grooves and label
-        // rotate underneath), plus rim light on the disc edge. This
-        // layer deliberately does NOT rotate with the record.
+        // Stationary light over the still disc: a fixed cream wedge
+        // and sheen, plus rim light on the disc edge.
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width * 0.47f, size.height * 0.52f)
             val radius = size.minDimension * 0.45f

@@ -89,7 +89,7 @@ jobs:
           What's new in v1.3.4:
           - Smooth tab-bar drag reordering without overlapping rows: displaced rows glide to their new slots, the dragged row stays opaque and elevated, and slot labels stay consistent while you drag.
           - Songs removed from the sidebar (it is still available as a bottom-bar tab).
-          - Redesigned vinyl Now Playing with a spinning album-art label and an animated tonearm, in the warm retro palette: a large grooved disc, the circular album art spinning as the center label, and a cream/amber tonearm that swings onto the record while playing and lifts away when paused.
+          - Redesigned vinyl Now Playing in the warm retro palette: a large grooved disc with a spinning album-art center label on a still vinyl disc with an animated tonearm. The cream/amber tonearm swings onto the record while playing and lifts away when paused, and the label spins down smoothly on pause.
 
           From v1.3.3: tapping the media notification (from the notification shade or the lock screen) opens the app, straight to Now Playing.
 

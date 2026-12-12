@@ -88,6 +88,8 @@ jobs:
 
           What's new in v1.3.6:
           - Equalizer bands now stand upright like a classic equalizer, and every slider (EQ bands, Bass boost, Virtualizer) is a slim progress-bar style track with rounded ends and a round thumb.
+          - Sleep timer can now be set manually: pick any custom duration from 1 to 180 minutes with the stepper or slim slider, next to the presets.
+          - Removed the center hole from the vinyl label, so the album art (and the default ♪ art) shows clean in the middle of the disc.
           - Home-screen widget: add Nada Player to your home screen to see the current song with album art (default ♪ art when a song has no cover) and previous / play-pause / next controls. Tap the widget to open Now Playing; the play button even restores your last queue after the app was closed.
 
           From v1.3.5:

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -829,6 +831,73 @@ fun SleepTimerSheet(
                     label = { Text("$minutes min") }
                 )
             }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "Custom",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Spacer(Modifier.height(4.dp))
+
+        // Manual duration: stepper plus a slim rounded slider, 1-180 min.
+        var customMinutes by rememberSaveable { mutableFloatStateOf(30f) }
+        val customValue = customMinutes.toInt().coerceIn(1, 180)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(
+                onClick = {
+                    customMinutes = (customValue - 1).coerceAtLeast(1).toFloat()
+                }
+            ) {
+                Text("−", style = MaterialTheme.typography.headlineSmall)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "$customValue",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = if (customValue == 1) "minute" else "minutes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(
+                onClick = {
+                    customMinutes = (customValue + 1).coerceAtMost(180).toFloat()
+                }
+            ) {
+                Text("+", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        SlimHorizontalSlider(
+            value = customMinutes,
+            onValueChange = { customMinutes = it },
+            onValueChangeFinished = {},
+            valueRange = 1f..180f
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("1 min", style = MaterialTheme.typography.bodySmall)
+            Text("180 min", style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = {
+                viewModel.startSleepTimer(customValue)
+                onDismiss()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Set timer")
         }
     }
 }

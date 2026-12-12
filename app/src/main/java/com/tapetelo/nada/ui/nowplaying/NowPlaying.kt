@@ -116,7 +116,7 @@ import kotlin.random.Random
  *
  * Hero element: a warm retro vinyl record — dark brown-black disc with
  * groove rings and a soft sheen, the album cover as the center label,
- * a spindle hole, and a decorative tonearm that swings in while playing.
+ * and a decorative tonearm that swings in while playing.
  * The record spins while music plays. A toggle switches to a large
  * square cover instead. Swipe the artwork left/right for next/previous,
  * swipe down (or tap the chevron) to close.
@@ -866,14 +866,7 @@ private fun VinylRecord(
                 } else {
                     DefaultAlbumArt()
                 }
-                // Spindle hole with a cream ring.
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF17100B))
-                        .border(2.dp, NadaCream.copy(alpha = 0.8f), CircleShape)
-                )
+                // No center hole: the label art stays clean.
             }
         }
 

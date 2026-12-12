@@ -108,6 +108,7 @@ import com.tapetelo.nada.ui.screens.MAX_BOTTOM_BAR_TABS
 import com.tapetelo.nada.ui.screens.MIN_BOTTOM_BAR_TABS
 import com.tapetelo.nada.ui.screens.PlaylistDetailScreen
 import com.tapetelo.nada.ui.screens.PlaylistsScreen
+import com.tapetelo.nada.ui.screens.QuickListScreen
 import com.tapetelo.nada.ui.screens.QueueScreen
 import com.tapetelo.nada.ui.screens.SettingsScreen
 import com.tapetelo.nada.ui.screens.SongListDetailScreen
@@ -179,6 +180,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     var selectedGenre by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showMostPlayed by remember { mutableStateOf(false) }
     var showTabBarSettings by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
@@ -379,6 +382,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     val artists by viewModel.artists.collectAsState()
     val folders by viewModel.folders.collectAsState()
     val genres by viewModel.genres.collectAsState()
+    val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
+    val mostPlayed by viewModel.mostPlayed.collectAsState()
 
     val bottomBarTabs = remember(settings.bottomBarTabs) {
         settings.bottomBarTabs.toBottomBarTabs()
@@ -393,6 +398,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     }
 
     fun clearDetails() {
+        showHistory = false
+        showMostPlayed = false
         selectedAlbum = null
         selectedArtist = null
         selectedFolderPath = null
@@ -431,6 +438,13 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
         enabled = !showNowPlaying && !showTabBarSettings && !showSettings && hasDetail
     ) {
         clearDetails()
+    }
+    BackHandler(
+        enabled = !showNowPlaying && !showTabBarSettings && !showSettings &&
+            !hasDetail && (showHistory || showMostPlayed)
+    ) {
+        showHistory = false
+        showMostPlayed = false
     }
     // Registered last so it wins while the drawer is open.
     BackHandler(enabled = drawerState.isOpen) { closeDrawer() }
@@ -488,7 +502,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
                                     NavigationBarItem(
                                         selected = selectedTab == tab &&
                                             !hasDetail && !showSettings &&
-                                            !showTabBarSettings,
+                                            !showTabBarSettings &&
+                                            !showHistory && !showMostPlayed,
                                         onClick = { selectTab(tab) },
                                         icon = {
                                             Icon(tab.icon, contentDescription = tab.label)
@@ -537,6 +552,26 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
                             viewModel = viewModel,
                             onBack = { showSettings = false },
                             onTabBarClick = { showTabBarSettings = true }
+                        )
+                        showHistory -> QuickListScreen(
+                            title = "History",
+                            songs = recentlyPlayed,
+                            emptyTitle = "Nothing played yet",
+                            emptyMessage = "Songs you play will show up here, most recent first.",
+                            viewModel = viewModel,
+                            onBack = { showHistory = false },
+                            onAddToPlaylist = { songForPlaylist = it },
+                            onDeleteSong = ::requestDelete
+                        )
+                        showMostPlayed -> QuickListScreen(
+                            title = "Most played",
+                            songs = mostPlayed,
+                            emptyTitle = "Nothing played yet",
+                            emptyMessage = "Your most played songs will show up here.",
+                            viewModel = viewModel,
+                            onBack = { showMostPlayed = false },
+                            onAddToPlaylist = { songForPlaylist = it },
+                            onDeleteSong = ::requestDelete
                         )
                         albumName != null -> {
                             val album = albums.firstOrNull { it.name == albumName }
@@ -605,7 +640,10 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
                                 onSongClick = ::onSongClick,
                                 onAddToPlaylist = { songForPlaylist = it },
                                 onDeleteSong = ::requestDelete,
-                                onMenuClick = ::openDrawer
+                                onMenuClick = ::openDrawer,
+                                onHistoryClick = { showHistory = true },
+                                onFavoritesClick = { selectTab(NadaTab.FAVORITES) },
+                                onMostPlayedClick = { showMostPlayed = true }
                             )
                             NadaTab.SONGS -> SongsScreen(
                                 viewModel = viewModel,

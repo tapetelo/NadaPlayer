@@ -97,6 +97,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settingsRepository.setBottomBarTabs(tabKeys) }
     }
 
+    /** Audio settings: crossfade between songs (applies immediately). */
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setCrossfadeEnabled(enabled) }
+    }
+
+    /** Audio settings: gapless track changes (applies immediately). */
+    fun setGaplessEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setGaplessEnabled(enabled) }
+    }
+
     // -----------------------------------------------------------------------
     // Library state
     // -----------------------------------------------------------------------
@@ -133,6 +143,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     val genres: StateFlow<List<GenreGroup>> = _allSongs
         .map { it.groupGenres() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Newest songs on the device first (MediaStore DATE_ADDED). */
+    val recentlyAdded: StateFlow<List<Song>> = _allSongs
+        .map { songs -> songs.sortedByDescending { it.dateAdded } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun songById(id: Long): Song? = _allSongs.value.firstOrNull { it.id == id }
@@ -660,6 +675,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // A fresh queue supersedes any pending startup restore.
         restoreAttempted = true
         persistPlaybackState()
+    }
+
+    /** Shuffle-play the whole library, starting from a random song. */
+    fun playAllShuffled() {
+        val songs = _allSongs.value
+        if (songs.isEmpty()) return
+        playSongs(songs, songs.indices.random(), shuffle = true)
     }
 
     /** Play [song] within the context of [contextList] (defaults to visible list). */

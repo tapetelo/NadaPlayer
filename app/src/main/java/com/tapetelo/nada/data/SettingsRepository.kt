@@ -38,7 +38,14 @@ data class AppSettings(
      * Ordered keys (NadaTab names) of the tabs shown in the bottom bar,
      * chosen on the Tab bar settings screen. 2–5 entries.
      */
-    val bottomBarTabs: List<String> = DefaultBottomBarTabs
+    val bottomBarTabs: List<String> = DefaultBottomBarTabs,
+    /** Blend the end of one song into the next (Audio settings). */
+    val crossfadeEnabled: Boolean = false,
+    /**
+     * Seamless track changes (Audio settings). When off (and crossfade
+     * is off too), a short silence is inserted between songs.
+     */
+    val gaplessEnabled: Boolean = true
 )
 
 /**
@@ -100,7 +107,9 @@ class SettingsRepository(context: Context) {
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?.takeIf { it.isNotEmpty() }
-                ?: DefaultBottomBarTabs
+                ?: DefaultBottomBarTabs,
+            crossfadeEnabled = prefs[KEY_CROSSFADE_ENABLED] ?: false,
+            gaplessEnabled = prefs[KEY_GAPLESS_ENABLED] ?: true
         )
     }
 
@@ -118,6 +127,14 @@ class SettingsRepository(context: Context) {
 
     suspend fun setBottomBarTabs(tabKeys: List<String>) {
         dataStore.edit { it[KEY_BOTTOM_BAR_TABS] = tabKeys.joinToString(",") }
+    }
+
+    suspend fun setCrossfadeEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_CROSSFADE_ENABLED] = enabled }
+    }
+
+    suspend fun setGaplessEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_GAPLESS_ENABLED] = enabled }
     }
 
     // -----------------------------------------------------------------------
@@ -193,6 +210,8 @@ class SettingsRepository(context: Context) {
         val KEY_SHOW_BOTTOM_BAR = booleanPreferencesKey("show_bottom_bar")
         val KEY_NOW_PLAYING_STYLE = stringPreferencesKey("now_playing_style")
         val KEY_BOTTOM_BAR_TABS = stringPreferencesKey("bottom_bar_tabs")
+        val KEY_CROSSFADE_ENABLED = booleanPreferencesKey("audio_crossfade_enabled")
+        val KEY_GAPLESS_ENABLED = booleanPreferencesKey("audio_gapless_enabled")
         val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val KEY_EQ_PRESET = intPreferencesKey("eq_preset")
         val KEY_EQ_BANDS = stringPreferencesKey("eq_band_levels")

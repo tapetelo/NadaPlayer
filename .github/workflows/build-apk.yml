@@ -86,9 +86,13 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.9:
-          - The custom soft bass boost is back — fixed. The warm low-shelf bass (~100 Hz) from v1.3.7 returns with the audio-buffer bug that silenced playback repaired and verified on a real phone: turn Bass boost on and the sound stays, with a deep, soft, punchy low end. Your saved bass switch and slider position carry over.
-          - New splash screen: opening Nada Player now greets you with the big Nada Player icon on the warm dark-brown background before fading into your library. Opening from the media notification or widget still goes straight to Now Playing.
+          What's new in v1.4.0:
+          - Home quick actions: four pastel circle buttons at the top of Home — History (recently played), Favorites, Most played, and Shuffle (plays your whole library shuffled) — each opening its list or starting playback right away.
+          - Home now shows Recently added below the quick actions (newest songs on your device first); the old Recently played / Most played / Favorites rows moved behind the new buttons.
+          - Audio settings (Settings → Audio settings): Crossfade blends the end of each song into the next with a smooth ~4 second overlap, and Gapless switches between seamless back-to-back playback and a short pause between songs. Both apply immediately and are remembered; crossfade takes over while it is on.
+          - Search boxes on Albums (by album or artist) and Playlists (by name), matching the Songs search with a clear button.
+
+          From v1.3.9: the custom soft bass boost returned, fixed and verified on a real phone; splash screen with the big Nada Player icon on the warm dark-brown background.
 
           From v1.3.8: restored the device bass boost with a stronger curve, fixing silent audio when bass boost was enabled in v1.3.7.
 
@@ -112,7 +116,7 @@ jobs:
 
           From v1.2.0: customizable tab bar (Settings → Tab bar: drag to reorder, tap − to hide and + to show, 2–5 tabs, Save to apply); Genres category; full Queue screen; slimmer Now Playing seek bar with a round thumb; streamlined sidebar; warm cream retro Light theme; the equalizer stays on and its settings are saved automatically; theme Dark / Light / System; device system font; app name 'Nada Player'.
 
-          Features: local library (Songs / Albums / Artists / Folders / Genres / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, real-time visualizer, equalizer with bass boost, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played.
+          Features: local library (Songs / Albums / Artists / Folders / Genres / Playlists), search & sort, background playback with notification and lockscreen controls, spinning vinyl mode, dynamic gradient from album art, real-time visualizer, equalizer with bass boost, crossfade & gapless options, synced .lrc lyrics, sleep timer, playback speed 0.5x-2x, favorites, custom playlists, recently & most played.
 
           Install: download the APK below, allow 'Install unknown apps' for your browser/file manager, then open the APK. It installs over earlier versions and keeps your playlists, favorites, and settings. Requires Android 8.0 (API 26) or newer. Verify with the .sha256 file if you like."
           gh release create "$TAG" "$OUT_APK" "$OUT_APK.sha256" --title "Nada Player $TAG" --notes "$NOTES" || \

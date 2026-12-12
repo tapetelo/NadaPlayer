@@ -194,6 +194,32 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(20.dp))
+            SectionHeader(title = "Audio settings")
+            Spacer(Modifier.height(8.dp))
+            SettingsCard {
+                SwitchRow(
+                    title = "Crossfade",
+                    subtitle = "Blend the end of each song into the next " +
+                        "one with a smooth ~4 second overlap.",
+                    checked = settings.crossfadeEnabled,
+                    onCheckedChange = { viewModel.setCrossfadeEnabled(it) }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                SwitchRow(
+                    title = "Gapless",
+                    subtitle = "Play songs back to back with no silence " +
+                        "in between. Turn it off for a short pause " +
+                        "between songs. Crossfade takes over when it " +
+                        "is on.",
+                    checked = settings.gaplessEnabled,
+                    onCheckedChange = { viewModel.setGaplessEnabled(it) }
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
             SectionHeader(title = "About")
             Spacer(Modifier.height(8.dp))
             SettingsCard {
@@ -264,6 +290,32 @@ private fun SettingsCard(content: @Composable () -> Unit) {
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     ) {
         Column { content() }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

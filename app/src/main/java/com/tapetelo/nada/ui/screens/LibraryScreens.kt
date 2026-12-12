@@ -16,13 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -33,11 +33,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tapetelo.nada.data.FolderGroup
@@ -69,7 +74,6 @@ import com.tapetelo.nada.ui.components.EmptyState
 import com.tapetelo.nada.ui.components.PlaylistNameDialog
 import com.tapetelo.nada.ui.components.SearchField
 import com.tapetelo.nada.ui.components.SectionHeader
-import com.tapetelo.nada.ui.components.SongCard
 import com.tapetelo.nada.ui.components.SongCover
 import com.tapetelo.nada.ui.components.SongRow
 import com.tapetelo.nada.ui.components.SortMenu
@@ -88,11 +92,12 @@ fun HomeScreen(
     onAddToPlaylist: (Song) -> Unit,
     onDeleteSong: (Song) -> Unit,
     onMenuClick: () -> Unit,
+    onHistoryClick: () -> Unit = {},
+    onFavoritesClick: () -> Unit = {},
+    onMostPlayedClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
-    val mostPlayed by viewModel.mostPlayed.collectAsState()
-    val favoriteSongs by viewModel.favoriteSongs.collectAsState()
+    val recentlyAdded by viewModel.recentlyAdded.collectAsState()
     val allSongs by viewModel.allSongs.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
@@ -106,7 +111,7 @@ fun HomeScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,47 +138,42 @@ fun HomeScreen(
             }
         }
 
-        if (recentlyPlayed.isNotEmpty()) {
-            item { SectionHeader(title = "Recently played") }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(recentlyPlayed.take(12), key = { it.id }) { song ->
-                        SongCard(song = song, onClick = { onSongClick(song, recentlyPlayed) })
-                    }
-                }
-            }
-        }
-
-        if (mostPlayed.isNotEmpty()) {
-            item { SectionHeader(title = "Most played") }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(mostPlayed.take(12), key = { it.id }) { song ->
-                        SongCard(song = song, onClick = { onSongClick(song, mostPlayed) })
-                    }
-                }
-            }
-        }
-
-        if (favoriteSongs.isNotEmpty()) {
-            item {
-                SectionHeader(
-                    title = "Favorites",
-                    action = {
-                        Icon(
-                            Icons.Filled.Favorite,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
+        // Quick actions: pastel circles like the reference design.
+        // History / Most played open their lists, Favorites opens the
+        // Favorites screen, Shuffle plays the whole library shuffled.
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                QuickActionButton(
+                    label = "History",
+                    icon = Icons.Filled.History,
+                    circleColor = Color(0xFFCFE8F7),
+                    iconColor = Color(0xFF0B4F6C),
+                    onClick = onHistoryClick
                 )
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(favoriteSongs.take(12), key = { it.id }) { song ->
-                        SongCard(song = song, onClick = { onSongClick(song, favoriteSongs) })
-                    }
-                }
+                QuickActionButton(
+                    label = "Favorites",
+                    icon = Icons.Filled.FavoriteBorder,
+                    circleColor = Color(0xFFF9D7F2),
+                    iconColor = Color(0xFF7B2D8B),
+                    onClick = onFavoritesClick
+                )
+                QuickActionButton(
+                    label = "Most played",
+                    icon = Icons.Filled.TrendingUp,
+                    circleColor = Color(0xFFFDE3CF),
+                    iconColor = Color(0xFF8A4B08),
+                    onClick = onMostPlayedClick
+                )
+                QuickActionButton(
+                    label = "Shuffle",
+                    icon = Icons.Filled.Shuffle,
+                    circleColor = Color(0xFFD3F2C2),
+                    iconColor = Color(0xFF1E6B1E),
+                    onClick = { viewModel.playAllShuffled() }
+                )
             }
         }
 
@@ -183,6 +183,152 @@ fun HomeScreen(
                     title = "No songs found on this device yet",
                     message = "Add music files to your device storage and they will appear here. If you denied the audio permission, grant it to see your library."
                 )
+            }
+        } else {
+            item { SectionHeader(title = "Recently added") }
+            items(recentlyAdded.take(30), key = { it.id }) { song ->
+                SongRow(
+                    song = song,
+                    isFavorite = song.id in favoriteIds,
+                    isCurrent = song.id == playback.currentSongId,
+                    onClick = { onSongClick(song, recentlyAdded) },
+                    onToggleFavorite = { viewModel.toggleFavorite(song.id) },
+                    onPlayNext = { viewModel.playNext(song) },
+                    onAddToPlaylist = { onAddToPlaylist(song) },
+                    onDelete = { onDeleteSong(song) }
+                )
+            }
+        }
+    }
+}
+
+/** One pastel-circle quick action on Home (icon circle + label below). */
+@Composable
+private fun QuickActionButton(
+    label: String,
+    icon: ImageVector,
+    circleColor: Color,
+    iconColor: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(circleColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconColor,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Simple song-list screen behind the Home quick actions
+ * (History = recently played, Most played). Back arrow, Play all /
+ * Shuffle, then the songs as rows.
+ */
+@Composable
+fun QuickListScreen(
+    title: String,
+    songs: List<Song>,
+    emptyTitle: String,
+    emptyMessage: String,
+    viewModel: PlayerViewModel,
+    onBack: () -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val favoriteIds by viewModel.favoriteIds.collectAsState()
+    val playback by viewModel.playbackState.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Text(
+                text = "${songs.size} songs",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp)
+            )
+            if (songs.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(start = 12.dp)
+                ) {
+                    Button(onClick = { viewModel.playSongs(songs, 0) }) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play all")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.playSongs(
+                                songs,
+                                songs.indices.random(),
+                                shuffle = true
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle")
+                    }
+                }
+            }
+        }
+        if (isLoading) {
+            LoadingBox(Modifier.fillMaxSize())
+        } else if (songs.isEmpty()) {
+            EmptyState(title = emptyTitle, message = emptyMessage)
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(songs, key = { it.id }) { song ->
+                    SongRow(
+                        song = song,
+                        isFavorite = song.id in favoriteIds,
+                        isCurrent = song.id == playback.currentSongId,
+                        onClick = { viewModel.playSong(song, songs) },
+                        onToggleFavorite = { viewModel.toggleFavorite(song.id) },
+                        onPlayNext = { viewModel.playNext(song) },
+                        onAddToPlaylist = { onAddToPlaylist(song) },
+                        onDelete = { onDeleteSong(song) }
+                    )
+                }
             }
         }
     }
@@ -271,17 +417,43 @@ fun AlbumsScreen(
 ) {
     val albums by viewModel.albums.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    var query by remember { mutableStateOf("") }
+
+    val visibleAlbums = if (query.isBlank()) {
+        albums
+    } else {
+        val q = query.trim().lowercase()
+        albums.filter {
+            it.name.lowercase().contains(q) ||
+                it.artist.lowercase().contains(q)
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             TopMenuBar(title = "Albums", onMenuClick = onMenuClick)
+            Spacer(Modifier.height(10.dp))
+            SearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search albums"
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${visibleAlbums.size} albums",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         if (isLoading) {
             LoadingBox(Modifier.fillMaxSize())
-        } else if (albums.isEmpty()) {
+        } else if (visibleAlbums.isEmpty()) {
             EmptyState(
                 title = "No albums found",
-                message = "Albums from your device library will appear here."
+                message = if (query.isBlank())
+                    "Albums from your device library will appear here."
+                else
+                    "Nothing matches \"$query\". Try a different search."
             )
         } else {
             LazyVerticalGrid(
@@ -291,7 +463,7 @@ fun AlbumsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(albums, key = { it.name }) { album ->
+                items(visibleAlbums, key = { it.name }) { album ->
                     Card(
                         modifier = Modifier.clickable { onAlbumClick(album.name) },
                         colors = CardDefaults.cardColors(
@@ -559,9 +731,19 @@ fun PlaylistsScreen(
     val counts by viewModel.playlistCounts.collectAsState()
     val favoriteSongs by viewModel.favoriteSongs.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+
+    val visiblePlaylists = if (query.isBlank()) {
+        playlists
+    } else {
+        val q = query.trim().lowercase()
+        playlists.filter { it.name.lowercase().contains(q) }
+    }
+    val showFavoritesCard = query.isBlank() ||
+        "favorites".contains(query.trim().lowercase())
 
     Column(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             TopMenuBar(
                 title = "Playlists",
                 onMenuClick = onMenuClick,
@@ -573,6 +755,12 @@ fun PlaylistsScreen(
                     }
                 }
             )
+            Spacer(Modifier.height(10.dp))
+            SearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search playlists"
+            )
         }
 
         LazyColumn(
@@ -580,7 +768,7 @@ fun PlaylistsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            item {
+            if (showFavoritesCard) item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
@@ -625,15 +813,19 @@ fun PlaylistsScreen(
                 }
             }
 
-            if (playlists.isEmpty()) {
+            if (visiblePlaylists.isEmpty()) {
                 item {
                     EmptyState(
-                        title = "No playlists yet",
-                        message = "Tap \"New playlist\" to create your first one, then add songs from the song menu."
+                        title = if (query.isBlank()) "No playlists yet"
+                        else "No playlists found",
+                        message = if (query.isBlank())
+                            "Tap \"New playlist\" to create your first one, then add songs from the song menu."
+                        else
+                            "Nothing matches \"$query\". Try a different search."
                     )
                 }
             } else {
-                items(playlists, key = { it.id }) { playlist ->
+                items(visiblePlaylists, key = { it.id }) { playlist ->
                     PlaylistRow(
                         playlist = playlist,
                         songCount = counts[playlist.id] ?: 0,

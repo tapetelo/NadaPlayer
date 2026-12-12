@@ -86,11 +86,10 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.7:
-          - Bass boost is now a custom soft low-shelf DSP (~100 Hz) built into the player, replacing the device bass effect — a warmer, fuller low end that sounds the same on every phone. Your saved bass switch and slider position carry over.
-          - Equalizer band sliders now fill from the bottom like the virtualizer slider: the amber line runs all the way from the base of each upright band up to its thumb.
-          - The navigation bar now matches the theme while sheets are open (no more bright white bar under the dark equalizer).
-          - The home-screen widget is now 4x1: one compact row with album art, title/artist, and previous / play-pause / next. If you already placed the old widget, remove and re-add it to get the new size.
+          What's new in v1.3.8:
+          - Restored the device bass boost with a stronger curve, fixing silent audio when bass boost was enabled in v1.3.7. The custom DSP bass from v1.3.7 has been removed; the Bass boost slider now drives your phone's built-in bass effect harder than before, so the middle of the slider already kicks noticeably. Your saved bass switch and slider position carry over.
+
+          From v1.3.7: equalizer band sliders fill from the bottom like the virtualizer slider; the navigation bar matches the theme while sheets are open; the home-screen widget is 4x1 (remove and re-add the old widget to get the new size).
 
           From v1.3.6: equalizer bands stand upright like a classic equalizer with slim rounded-end sliders; sleep timer can be set manually (custom 1-180 minutes); removed the center hole from the vinyl label; home-screen widget with playback controls that restores your last queue.
 

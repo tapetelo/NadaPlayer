@@ -1,9 +1,9 @@
 package com.tapetelo.nada.eq
 
 import android.content.Context
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
-import com.tapetelo.nada.audio.SoftBass
 import com.tapetelo.nada.data.EqState
 import com.tapetelo.nada.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Info about one equalizer band. */
 data class EqBand(
@@ -22,10 +24,11 @@ data class EqBand(
 )
 
 /**
- * App-level owner of the audio effects: the Android Equalizer and
- * Virtualizer, plus the custom soft bass boost DSP (see SoftBass —
- * the device BassBoost effect is no longer used, so the bass lift
- * sounds the same warm way on every phone).
+ * App-level owner of the Android audio effects: Equalizer, BassBoost
+ * and Virtualizer. (v1.3.7 briefly replaced BassBoost with a custom
+ * DSP low-shelf in the ExoPlayer chain; it silenced playback when
+ * enabled, so v1.3.8 restored the device BassBoost effect and drives
+ * it with a stronger strength curve instead.)
  *
  * The effects live here — attached by [com.tapetelo.nada.PlaybackService]
  * to the player's audio session — and NOT in the Equalizer screen. The
@@ -60,15 +63,14 @@ object AudioEffectsManager {
     private val _bandLevelRange = MutableStateFlow(-1500..1500)
     val bandLevelRange: StateFlow<IntRange> = _bandLevelRange.asStateFlow()
 
-    // The custom DSP bass boost is always available (it does not
-    // depend on the phone's audio-effect stack).
-    private val _bassAvailable = MutableStateFlow(true)
+    private val _bassAvailable = MutableStateFlow(false)
     val bassAvailable: StateFlow<Boolean> = _bassAvailable.asStateFlow()
 
     private val _virtualizerAvailable = MutableStateFlow(false)
     val virtualizerAvailable: StateFlow<Boolean> = _virtualizerAvailable.asStateFlow()
 
     private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
     private var attachedSessionId = 0
 
@@ -120,6 +122,13 @@ object AudioEffectsManager {
             _available.value = false
         }
         try {
+            bassBoost = BassBoost(0, audioSessionId)
+            _bassAvailable.value = true
+        } catch (_: Exception) {
+            bassBoost = null
+            _bassAvailable.value = false
+        }
+        try {
             virtualizer = Virtualizer(0, audioSessionId)
             _virtualizerAvailable.value = true
         } catch (_: Exception) {
@@ -145,6 +154,7 @@ object AudioEffectsManager {
         releaseEffects()
         attachedSessionId = 0
         _available.value = false
+        _bassAvailable.value = false
         _virtualizerAvailable.value = false
         _bands.value = emptyList()
     }
@@ -239,12 +249,19 @@ object AudioEffectsManager {
         } catch (_: Exception) {
             // ignore: effect stack may reject while session changes
         }
-        // Custom soft bass boost: same saved switch/slider as before,
+        // Device BassBoost, driven harder than the old straight
+        // mapping: the slider curve below makes the middle of the
+        // slider already kick noticeably. Same saved switch/slider,
         // master Equalizer switch still gates it.
-        SoftBass.setTarget(
-            enabled = state.enabled && state.bassEnabled,
-            strength = state.bassStrength
-        )
+        try {
+            bassBoost?.let {
+                val on = state.enabled && state.bassEnabled
+                it.enabled = on
+                if (on) it.setStrength(boostedBassStrength(state.bassStrength).toShort())
+            }
+        } catch (_: Exception) {
+            // ignore
+        }
         try {
             virtualizer?.let {
                 val on = state.enabled && state.virtualizerEnabled
@@ -303,10 +320,23 @@ object AudioEffectsManager {
         }
     }
 
+    /**
+     * Map the saved slider value (0..1000) to a BassBoost strength
+     * with a stronger-than-linear curve: 250 → ~406, 500 → ~637,
+     * 750 → ~830, 1000 → 1000. The old straight mapping felt weak
+     * through most of the slider's travel.
+     */
+    private fun boostedBassStrength(slider: Int): Int {
+        val fraction = slider.coerceIn(0, 1000) / 1000.0
+        return (1000.0 * fraction.pow(0.65)).roundToInt().coerceIn(0, 1000)
+    }
+
     private fun releaseEffects() {
         try { equalizer?.release() } catch (_: Exception) { }
+        try { bassBoost?.release() } catch (_: Exception) { }
         try { virtualizer?.release() } catch (_: Exception) { }
         equalizer = null
+        bassBoost = null
         virtualizer = null
     }
 }

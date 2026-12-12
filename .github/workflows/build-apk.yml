@@ -86,8 +86,11 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.8:
-          - Restored the device bass boost with a stronger curve, fixing silent audio when bass boost was enabled in v1.3.7. The custom DSP bass from v1.3.7 has been removed; the Bass boost slider now drives your phone's built-in bass effect harder than before, so the middle of the slider already kicks noticeably. Your saved bass switch and slider position carry over.
+          What's new in v1.3.9:
+          - The custom soft bass boost is back — fixed. The warm low-shelf bass (~100 Hz) from v1.3.7 returns with the audio-buffer bug that silenced playback repaired and verified on a real phone: turn Bass boost on and the sound stays, with a deep, soft, punchy low end. Your saved bass switch and slider position carry over.
+          - New splash screen: opening Nada Player now greets you with the big Nada Player icon on the warm dark-brown background before fading into your library. Opening from the media notification or widget still goes straight to Now Playing.
+
+          From v1.3.8: restored the device bass boost with a stronger curve, fixing silent audio when bass boost was enabled in v1.3.7.
 
           From v1.3.7: equalizer band sliders fill from the bottom like the virtualizer slider; the navigation bar matches the theme while sheets are open; the home-screen widget is 4x1 (remove and re-add the old widget to get the new size).
 

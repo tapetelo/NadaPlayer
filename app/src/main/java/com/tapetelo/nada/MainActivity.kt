@@ -12,6 +12,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -47,9 +53,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -57,9 +65,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tapetelo.nada.data.ThemeMode
 import com.tapetelo.nada.ui.NadaApp
 import com.tapetelo.nada.ui.theme.NadaAmber
+import com.tapetelo.nada.ui.theme.NadaBackground
 import com.tapetelo.nada.ui.theme.NadaBurntOrange
+import com.tapetelo.nada.ui.theme.NadaCream
 import com.tapetelo.nada.ui.theme.NadaTheme
 import com.tapetelo.nada.viewmodel.PlayerViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -123,14 +134,49 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                // Splash screen: shown once per cold start with the big
+                // Nada Player icon on the warm dark-brown background
+                // (the window background in themes.xml is the same
+                // color, so there is no white flash before it). The
+                // app loads behind it and it fades out after ~1.2 s.
+                // Opening straight into Now Playing (media
+                // notification / widget tap) skips it entirely, and
+                // returning from the background never re-shows it
+                // because this state lives in onCreate only.
+                var showSplash by remember {
+                    mutableStateOf(
+                        intent?.getBooleanExtra(
+                            EXTRA_OPEN_NOW_PLAYING, false
+                        ) != true
+                    )
+                }
+                LaunchedEffect(openNowPlayingSignal) {
+                    if (openNowPlayingSignal > 0) showSplash = false
+                }
+                LaunchedEffect(Unit) {
+                    if (showSplash) {
+                        delay(1200)
+                        showSplash = false
+                    }
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    NadaRoot(
-                        viewModel = viewModel,
-                        openNowPlayingSignal = openNowPlayingSignal
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        NadaRoot(
+                            viewModel = viewModel,
+                            openNowPlayingSignal = openNowPlayingSignal,
+                            splashFinished = !showSplash
+                        )
+                        AnimatedVisibility(
+                            visible = showSplash,
+                            exit = fadeOut(animationSpec = tween(350))
+                        ) {
+                            NadaSplashScreen()
+                        }
+                    }
                 }
             }
         }
@@ -161,7 +207,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NadaRoot(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
+private fun NadaRoot(
+    viewModel: PlayerViewModel,
+    openNowPlayingSignal: Int = 0,
+    splashFinished: Boolean = true
+) {
     val context = LocalContext.current
 
     var hasAudioPermission by remember {
@@ -179,8 +229,10 @@ private fun NadaRoot(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) 
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (!hasAudioPermission) {
+    // Wait for the splash to finish so the system permission
+    // dialog never pops up over it on first launch.
+    LaunchedEffect(splashFinished) {
+        if (splashFinished && !hasAudioPermission) {
             permissionLauncher.launch(requiredPermissions())
         }
     }
@@ -204,6 +256,77 @@ private fun NadaRoot(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) 
                 text = "Nada Player",
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+
+/**
+ * Cold-start splash: the Nada Player icon, big in the center of the
+ * warm dark-brown background with a soft amber glow behind it and
+ * the app name below in cream. Fades/scales in gently; the caller
+ * fades the whole screen out after ~1.2 s. The icon artwork is the
+ * exact launcher icon image (res/drawable-nodpi/nada_splash_icon).
+ */
+@Composable
+private fun NadaSplashScreen() {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val iconScale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.92f,
+        animationSpec = tween(durationMillis = 450),
+        label = "splashIconScale"
+    )
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 450),
+        label = "splashContentAlpha"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NadaBackground),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer { alpha = contentAlpha }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                // Soft amber glow behind the icon.
+                Box(
+                    modifier = Modifier
+                        .size(260.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    NadaAmber.copy(alpha = 0.35f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                Image(
+                    painter = painterResource(R.drawable.nada_splash_icon),
+                    contentDescription = "Nada Player",
+                    modifier = Modifier
+                        .size(184.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
+                        .clip(RoundedCornerShape(40.dp))
+                )
+            }
+            Spacer(Modifier.height(28.dp))
+            Text(
+                text = "Nada Player",
+                style = MaterialTheme.typography.displaySmall,
+                color = NadaCream,
+                textAlign = TextAlign.Center
             )
         }
     }

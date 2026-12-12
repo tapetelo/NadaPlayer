@@ -20,8 +20,8 @@ android {
         applicationId = "com.tapetelo.nada"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.3.8-test"
+        versionCode = 16
+        versionName = "1.3.9"
         vectorDrawables { useSupportLibrary = true }
     }
 

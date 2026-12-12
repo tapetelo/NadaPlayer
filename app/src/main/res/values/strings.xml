@@ -6,4 +6,6 @@
     <string name="permission_allow">Allow access</string>
     <string name="no_songs">No songs found</string>
     <string name="no_songs_hint">Add music files to your device, or try the built-in demo tracks.</string>
+    <string name="widget_name">Nada Player</string>
+    <string name="widget_description">Now playing with playback controls</string>
 </resources>

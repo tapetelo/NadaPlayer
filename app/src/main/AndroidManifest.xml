@@ -37,6 +37,21 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".widget.NadaWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.tapetelo.nada.widget.PLAY_PAUSE" />
+                <action android:name="com.tapetelo.nada.widget.NEXT" />
+                <action android:name="com.tapetelo.nada.widget.PREVIOUS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nada_widget_info" />
+        </receiver>
+
         <service
             android:name=".PlaybackService"
             android:exported="false"

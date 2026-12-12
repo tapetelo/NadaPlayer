@@ -16,6 +16,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.tapetelo.nada.audio.VisualizerTap
 import com.tapetelo.nada.eq.AudioEffectsManager
+import com.tapetelo.nada.widget.NadaWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +75,24 @@ class PlaybackService : MediaSessionService() {
                 _audioSessionId.value = audioSessionId
                 AudioEffectsManager.attach(audioSessionId)
             }
+
+            // Keep the home-screen widget in sync with every track /
+            // play-state change, wherever it came from (app UI,
+            // notification, headset, or the widget itself).
+            override fun onMediaItemTransition(
+                mediaItem: androidx.media3.common.MediaItem?,
+                reason: Int
+            ) {
+                NadaWidgetProvider.updateFromPlayer(this@PlaybackService, player)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                NadaWidgetProvider.updateFromPlayer(this@PlaybackService, player)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                NadaWidgetProvider.updateFromPlayer(this@PlaybackService, player)
+            }
         })
         _audioSessionId.value = player.audioSessionId
         AudioEffectsManager.attach(player.audioSessionId)
@@ -117,6 +136,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        // Widget keeps showing the last song, marked paused.
+        NadaWidgetProvider.markStopped(this)
         // The one and only place audio effects are released.
         AudioEffectsManager.release()
         mediaSession?.run {

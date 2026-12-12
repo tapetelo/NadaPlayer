@@ -1,9 +1,14 @@
 package com.tapetelo.nada.ui.nowplaying
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -46,6 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tapetelo.nada.eq.AudioEffectsManager
+import com.tapetelo.nada.eq.EqBand
 import com.tapetelo.nada.lyrics.LrcLine
 import com.tapetelo.nada.lyrics.LrcParser
 import com.tapetelo.nada.ui.components.SongCover
@@ -372,36 +382,19 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
 
-        bands.forEach { band ->
-            val storedLevel = eqState.bandLevels.getOrElse(band.index.toInt()) {
-                band.levelMilliBel.toInt()
-            }
-            var level by remember(band.index, storedLevel) {
-                mutableFloatStateOf(storedLevel.toFloat())
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = formatFrequency(band.centerFreqHz),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.width(64.dp)
-                )
-                Slider(
-                    value = level,
-                    onValueChange = { level = it },
-                    onValueChangeFinished = {
-                        AudioEffectsManager.setBandLevel(band.index.toInt(), level.toInt())
+        // Bands standing upright like a classic equalizer: one slim
+        // vertical slider column per band, frequency below, level on top.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            bands.forEach { band ->
+                EqBandColumn(
+                    band = band,
+                    storedLevel = eqState.bandLevels.getOrElse(band.index.toInt()) {
+                        band.levelMilliBel.toInt()
                     },
-                    valueRange = bandRange.first.toFloat()..bandRange.last.toFloat(),
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "${(level / 100f).toInt()} dB",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.width(48.dp),
-                    textAlign = TextAlign.End
+                    range = bandRange
                 )
             }
         }
@@ -426,7 +419,7 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
                 )
             }
             if (eqState.bassEnabled) {
-                Slider(
+                SlimHorizontalSlider(
                     value = bassStrength,
                     onValueChange = { bassStrength = it },
                     onValueChangeFinished = {
@@ -455,7 +448,7 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
                 )
             }
             if (eqState.virtualizerEnabled) {
-                Slider(
+                SlimHorizontalSlider(
                     value = virtualizerStrength,
                     onValueChange = { virtualizerStrength = it },
                     onValueChangeFinished = {
@@ -470,6 +463,232 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
 
 private fun formatFrequency(hz: Int): String =
     if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz"
+
+private fun formatFrequencyShort(hz: Int): String = when {
+    hz >= 10000 -> "${hz / 1000}k"
+    hz >= 1000 -> {
+        val k = hz / 1000f
+        if (k % 1f == 0f) "${k.toInt()}k" else "${"%.1f".format(k)}k"
+    }
+    else -> "$hz"
+}
+
+/**
+ * One upright equalizer band: dB value on top, a slim vertical
+ * progress-bar style slider in the middle, frequency below.
+ */
+@Composable
+private fun EqBandColumn(band: EqBand, storedLevel: Int, range: IntRange) {
+    var level by remember(band.index, storedLevel) {
+        mutableFloatStateOf(storedLevel.toFloat())
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(52.dp)
+    ) {
+        Text(
+            text = "${(level / 100f).toInt()}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = "dB",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        VerticalSlimSlider(
+            value = level,
+            onValueChange = { level = it },
+            onValueChangeFinished = {
+                AudioEffectsManager.setBandLevel(band.index.toInt(), level.toInt())
+            },
+            valueRange = range.first.toFloat()..range.last.toFloat()
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = formatFrequencyShort(band.centerFreqHz),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = "Hz",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * Slim vertical slider: a 4 dp rounded-end track with a round 16 dp
+ * thumb, matching the Now Playing seek bar. The amber fill runs from
+ * the center (0 dB) to the thumb, with a small center tick. The touch
+ * area is a comfortable 44 dp wide and 180 dp tall; tap or drag.
+ */
+@Composable
+private fun VerticalSlimSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier
+) {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val centerFraction =
+        ((0f - valueRange.start) / span).coerceIn(0f, 1f)
+
+    fun fractionAt(y: Float, heightPx: Int): Float =
+        (1f - y / heightPx.toFloat()).coerceIn(0f, 1f)
+
+    fun emit(f: Float) =
+        onValueChange(valueRange.start + f * span)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .width(44.dp)
+            .height(180.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    emit(fractionAt(offset.y, size.height))
+                    onValueChangeFinished()
+                }
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        emit(fractionAt(offset.y, size.height))
+                    },
+                    onDragEnd = { onValueChangeFinished() },
+                    onDragCancel = { onValueChangeFinished() },
+                    onVerticalDrag = { change, _ ->
+                        change.consume()
+                        emit(fractionAt(change.position.y, size.height))
+                    }
+                )
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val trackHeight = maxHeight
+        // Inactive track with rounded ends.
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(trackHeight)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        // Amber fill from the center (0 dB) to the thumb.
+        val fillTop = trackHeight * (1f - maxOf(fraction, centerFraction))
+        val fillHeight =
+            trackHeight * kotlin.math.abs(fraction - centerFraction)
+        Box(
+            modifier = Modifier
+                .offset(y = fillTop)
+                .width(4.dp)
+                .height(fillHeight.coerceAtLeast(4.dp))
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        // Center (0 dB) tick.
+        Box(
+            modifier = Modifier
+                .offset(y = trackHeight * (1f - centerFraction) - 1.dp)
+                .width(14.dp)
+                .height(2.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+        )
+        // Round thumb.
+        Box(
+            modifier = Modifier
+                .offset(
+                    y = (trackHeight * (1f - fraction) - 8.dp)
+                        .coerceIn(0.dp, trackHeight - 16.dp)
+                )
+                .size(16.dp)
+                .shadow(3.dp, CircleShape)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+        )
+    }
+}
+
+/**
+ * Slim horizontal slider in the same progress-bar style (4 dp rounded
+ * track, round 16 dp thumb), used for Bass boost and Virtualizer.
+ */
+@Composable
+private fun SlimHorizontalSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier
+) {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+
+    fun emit(f: Float) =
+        onValueChange(valueRange.start + f.coerceIn(0f, 1f) * span)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    emit(offset.x / size.width.toFloat())
+                    onValueChangeFinished()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        emit(offset.x / size.width.toFloat())
+                    },
+                    onDragEnd = { onValueChangeFinished() },
+                    onDragCancel = { onValueChangeFinished() },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        emit(change.position.x / size.width.toFloat())
+                    }
+                )
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        Box(
+            modifier = Modifier
+                .width(maxWidth * fraction)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Box(
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * fraction - 8.dp)
+                        .coerceIn(0.dp, maxWidth - 16.dp)
+                )
+                .size(16.dp)
+                .shadow(3.dp, CircleShape)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+        )
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Playback speed

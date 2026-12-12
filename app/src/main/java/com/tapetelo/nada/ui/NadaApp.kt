@@ -131,11 +131,11 @@ enum class NadaTab(val label: String, val icon: ImageVector) {
 }
 
 /**
- * Tabs shown in the sidebar (drawer), in order. Home, Albums, Artists,
- * and Playlists live in the bottom bar (or its customization) instead.
+ * Tabs shown in the sidebar (drawer), in order. Home, Songs, Albums,
+ * Artists, and Playlists live in the bottom bar (or its
+ * customization) instead.
  */
 private val DrawerTabs = listOf(
-    NadaTab.SONGS,
     NadaTab.FOLDERS,
     NadaTab.GENRES,
     NadaTab.FAVORITES,
@@ -734,8 +734,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
 /**
  * Sidebar content: app header, navigation items, version footer.
  *
- * Drawer entries: Songs, Folders, Genres, Favorites, Queue, then
- * Equalizer and Settings. Home, Albums, Artists, and Playlists are
+ * Drawer entries: Folders, Genres, Favorites, Queue, then Equalizer
+ * and Settings. Home, Songs, Albums, Artists, and Playlists are
  * reached from the bottom bar instead.
  */
 @Composable

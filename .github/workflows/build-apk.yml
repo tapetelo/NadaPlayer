@@ -86,8 +86,12 @@ jobs:
           TAG="${{ github.ref_name }}"
           NOTES="Nada Player $TAG — a premium Android music player.
 
-          What's new in v1.3.3:
-          - Tapping the media notification (from the notification shade or the lock screen) now opens the app, straight to Now Playing. Playback and the queue continue untouched.
+          What's new in v1.3.4:
+          - Smooth tab-bar drag reordering without overlapping rows: displaced rows glide to their new slots, the dragged row stays opaque and elevated, and slot labels stay consistent while you drag.
+          - Songs removed from the sidebar (it is still available as a bottom-bar tab).
+          - Redesigned vinyl Now Playing with a spinning album-art label and an animated tonearm, in the warm retro palette: a large grooved disc, the circular album art spinning as the center label, and a cream/amber tonearm that swings onto the record while playing and lifts away when paused.
+
+          From v1.3.3: tapping the media notification (from the notification shade or the lock screen) opens the app, straight to Now Playing.
 
           From v1.3.2: fixed the Equalizer sheet being cut off at the bottom (the sheet content now scrolls, so the Bass boost and Virtualizer controls are always reachable); Equalizer presets are back in a single row (scroll sideways to see them all), keeping the sheet compact.
 

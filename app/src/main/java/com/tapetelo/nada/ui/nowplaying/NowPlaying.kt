@@ -1,11 +1,7 @@
 package com.tapetelo.nada.ui.nowplaying
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,6 +35,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -66,20 +63,27 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -103,6 +107,8 @@ import com.tapetelo.nada.util.warmTint
 import com.tapetelo.nada.viewmodel.PlayerViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.cos
 import kotlin.random.Random
 
 /**
@@ -671,18 +677,22 @@ private fun ActionButton(
 }
 
 /**
- * Spinning warm vinyl: groove rings, soft sheen, cover label, tonearm.
+ * Warm retro vinyl, redesigned after the user's reference player but
+ * kept in Nada Player's palette: a large warm-black grooved disc, a
+ * big circular album-art label (about 55% of the disc) that spins
+ * with the record, and a cream/amber tonearm on the right whose
+ * needle swings onto the outer groove while playing and lifts away
+ * to its rest position while paused.
  *
- * Glow treatment (what makes the spin read as real):
- * - a soft warm halo behind the disc, tinted by the cover accent
- *   (Palette warm tint, amber fallback), fading to transparent;
- * - a stationary light overlay above the disc — a cream wedge/sheen
- *   and rim light that do NOT rotate, while the grooves and label
- *   spin underneath, like a fixed light source over a real record;
- * - the glow dims while paused and is full while playing.
+ * The established glow treatment is kept, more subtly: a cover-tinted
+ * halo behind the disc that breathes with the bass, and a stationary
+ * cream sheen/rim light above the disc (fixed light source while the
+ * grooves and label rotate underneath). The spin itself eases up and
+ * down with play/pause instead of snapping.
  *
- * All of it is plain Canvas gradients (no blur), and the existing
- * rotation animation is untouched.
+ * Everything is drawn with Canvas/Compose — no bitmap assets — and
+ * the tonearm layer has no pointer input, so swipe gestures on the
+ * artwork keep working.
  */
 @Composable
 private fun VinylRecord(
@@ -692,17 +702,26 @@ private fun VinylRecord(
     bassPulse: Float = 0f,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "vinylSpin")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "vinylRotation"
+    // Spin speed eases between rest and one revolution per 9 seconds;
+    // the angle accumulates frame by frame so pausing spins down
+    // smoothly and resuming spins back up from the same position.
+    var angle by remember { mutableFloatStateOf(0f) }
+    val speed by animateFloatAsState(
+        targetValue = if (isPlaying) 40f else 0f,
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        label = "vinylSpeed"
     )
-    val spin = if (isPlaying) rotation else 0f
+    val playingState = rememberUpdatedState(isPlaying)
+    LaunchedEffect(isPlaying) {
+        var lastFrame = withFrameMillis { it }
+        while (true) {
+            val frame = withFrameMillis { it }
+            val dt = ((frame - lastFrame) / 1000f).coerceAtMost(0.05f)
+            lastFrame = frame
+            angle = (angle + speed * dt) % 360f
+            if (!playingState.value && speed < 0.5f) break
+        }
+    }
 
     // Glow is full while playing, dimmer while paused, and breathes
     // very gently with the real bass level while music plays.
@@ -713,24 +732,34 @@ private fun VinylRecord(
     )
     val glow = glowBase * (0.85f + 0.30f * bassPulse.coerceIn(0f, 1f))
 
-    // Tonearm swings onto the record while playing, rests aside when paused.
+    // Tonearm angle around its pivot (degrees, clockwise from the
+    // +x axis in screen space): needle on the outer groove while
+    // playing, swung out to its rest position while paused.
     val armAngle by animateFloatAsState(
-        targetValue = if (isPlaying) 24f else 6f,
-        animationSpec = tween(durationMillis = 700),
+        targetValue = if (isPlaying) ARM_PLAYING_ANGLE else ARM_REST_ANGLE,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "tonearm"
     )
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = modifier) {
+        val boxSize = maxWidth
+        // Disc geometry as fractions of the square box: the disc sits
+        // slightly left of center so the tonearm pivot can live
+        // outside it at the top right, like the reference.
+        val discDiameter = boxSize * 0.90f
+        val discOffsetX = boxSize * -0.03f
+        val discOffsetY = boxSize * 0.02f
+
         // Warm halo behind the disc: the cover accent radiating out
         // and fading to transparent, with a tighter amber core.
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.minDimension / 2f
+            val center = Offset(size.width * 0.47f, size.height * 0.52f)
+            val radius = size.minDimension * 0.52f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accent.copy(alpha = 0.55f * glow),
-                        accent.copy(alpha = 0.22f * glow),
+                        accent.copy(alpha = 0.50f * glow),
+                        accent.copy(alpha = 0.20f * glow),
                         Color.Transparent
                     ),
                     center = center,
@@ -742,79 +771,86 @@ private fun VinylRecord(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        NadaAmber.copy(alpha = 0.28f * glow),
+                        NadaAmber.copy(alpha = 0.25f * glow),
                         Color.Transparent
                     ),
                     center = center,
-                    radius = radius * 0.62f
+                    radius = radius * 0.66f
                 ),
-                radius = radius * 0.62f,
+                radius = radius * 0.66f,
                 center = center
             )
         }
 
-        // The disc itself (rotates). Slightly smaller than the box so
-        // the halo has room to breathe around it.
+        // The disc itself (rotates with the label inside it).
         Box(
             modifier = Modifier
-                .fillMaxSize(0.88f)
-                .rotate(spin)
+                .size(discDiameter)
+                .align(Alignment.Center)
+                .offset(x = discOffsetX, y = discOffsetY)
+                .rotate(angle)
                 .shadow(18.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Color(0xFF120B06))
+                .background(Color(0xFF17100B))
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
-                // Vinyl body: warm near-black with a soft sweep sheen.
+                // Warm-black vinyl body.
                 drawCircle(color = Color(0xFF17100B), radius = radius, center = center)
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(
-                            Color(0x00FFFFFF),
-                            Color(0x33F5E9D3),
-                            Color(0x00FFFFFF),
-                            Color(0x22E8A33D),
-                            Color(0x00FFFFFF)
-                        ),
-                        center = center
-                    ),
-                    startAngle = -40f,
-                    sweepAngle = 360f,
-                    useCenter = true,
-                    topLeft = Offset(center.x - radius, center.y - radius),
-                    size = Size(radius * 2f, radius * 2f)
+                drawCircle(
+                    color = Color(0xFF1E140D),
+                    radius = radius * 0.985f,
+                    center = center
                 )
-                // Groove rings.
-                var r = radius * 0.96f
+                // Concentric groove rings between the label edge and
+                // the rim, with a couple of darker track-separator
+                // bands like a real LP.
+                var r = radius * 0.965f
                 var ring = 0
-                while (r > radius * 0.42f) {
+                while (r > radius * 0.575f) {
+                    val separator = ring == 5 || ring == 10
                     drawCircle(
-                        color = if (ring % 4 == 0) Color(0xFF3A2A1B) else Color(0xFF241811),
+                        color = when {
+                            separator -> Color(0xFF120B06)
+                            ring % 4 == 0 -> Color(0xFF3A2A1B)
+                            else -> Color(0xFF241610)
+                        },
                         radius = r,
                         center = center,
-                        style = Stroke(width = 2.2f)
+                        style = Stroke(width = if (separator) radius * 0.016f else 2f)
                     )
-                    r -= radius * 0.045f
+                    r -= radius * 0.032f
                     ring++
                 }
-                // Golden rim.
+                // Thin rim highlight.
                 drawCircle(
-                    color = NadaGold.copy(alpha = 0.65f),
-                    radius = radius * 0.995f,
+                    color = NadaCream.copy(alpha = 0.28f),
+                    radius = radius * 0.992f,
                     center = center,
-                    style = Stroke(width = 3f)
+                    style = Stroke(width = 2.5f)
+                )
+                drawCircle(
+                    color = NadaGold.copy(alpha = 0.35f),
+                    radius = radius * 0.972f,
+                    center = center,
+                    style = Stroke(width = 2f)
                 )
             }
-            // Center label: the album cover.
+            // Big center label: circular album art spinning with the
+            // disc. Without art, our warm amber gradient and a cream
+            // music note stand in for the reference's placeholder.
             Box(
                 modifier = Modifier
-                    .fillMaxSize(0.38f)
+                    .fillMaxSize(0.55f)
                     .align(Alignment.Center)
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(listOf(accent, NadaBurntOrange))
-                    ),
+                        Brush.linearGradient(
+                            listOf(NadaAmber, NadaBurntOrange)
+                        )
+                    )
+                    .border(2.dp, NadaCream.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (song.coverUri != null) {
@@ -826,18 +862,19 @@ private fun VinylRecord(
                     )
                 } else {
                     Icon(
-                        Icons.Filled.Album,
+                        Icons.Filled.MusicNote,
                         contentDescription = null,
                         tint = NadaCream,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.fillMaxSize(0.42f)
                     )
                 }
-                // Spindle hole.
+                // Spindle hole with a cream ring.
                 Box(
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(18.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF120B06))
+                        .background(Color(0xFF17100B))
+                        .border(2.dp, NadaCream.copy(alpha = 0.8f), CircleShape)
                 )
             }
         }
@@ -846,47 +883,58 @@ private fun VinylRecord(
         // and sheen (light source stays put while grooves and label
         // rotate underneath), plus rim light on the disc edge. This
         // layer deliberately does NOT rotate with the record.
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize(0.88f)
-                .clip(CircleShape)
-        ) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.minDimension / 2f
-            // Light wedge across the grooves.
-            drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color(0xFFF5E9D3).copy(alpha = 0.16f * glow),
-                        Color.Transparent,
-                        Color(0xFFF5E9D3).copy(alpha = 0.07f * glow),
-                        Color.Transparent
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width * 0.47f, size.height * 0.52f)
+            val radius = size.minDimension * 0.45f
+            val discPath = Path().apply {
+                addOval(
+                    Rect(
+                        center.x - radius,
+                        center.y - radius,
+                        center.x + radius,
+                        center.y + radius
+                    )
+                )
+            }
+            clipPath(discPath) {
+                // Light wedge across the grooves.
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0xFFF5E9D3).copy(alpha = 0.13f * glow),
+                            Color.Transparent,
+                            Color(0xFFF5E9D3).copy(alpha = 0.06f * glow),
+                            Color.Transparent
+                        ),
+                        center = center
                     ),
+                    startAngle = -150f,
+                    sweepAngle = 360f,
+                    useCenter = true,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2f, radius * 2f)
+                )
+                // Soft sheen from the top-left.
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFF5E9D3).copy(alpha = 0.16f * glow),
+                            Color.Transparent
+                        ),
+                        center = Offset(
+                            center.x - radius * 0.35f,
+                            center.y - radius * 0.42f
+                        ),
+                        radius = radius * 1.05f
+                    ),
+                    radius = radius,
                     center = center
-                ),
-                startAngle = -150f,
-                sweepAngle = 360f,
-                useCenter = true,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2f, radius * 2f)
-            )
-            // Soft sheen from the top-left.
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFF5E9D3).copy(alpha = 0.20f * glow),
-                        Color.Transparent
-                    ),
-                    center = Offset(center.x - radius * 0.35f, center.y - radius * 0.42f),
-                    radius = radius * 1.05f
-                ),
-                radius = radius,
-                center = center
-            )
+                )
+            }
             // Rim light: bright arc top-left, faint warm arc bottom-right.
             drawArc(
-                color = Color(0xFFF5E9D3).copy(alpha = 0.50f * glow),
+                color = Color(0xFFF5E9D3).copy(alpha = 0.45f * glow),
                 startAngle = 185f,
                 sweepAngle = 80f,
                 useCenter = false,
@@ -895,7 +943,7 @@ private fun VinylRecord(
                 style = Stroke(width = 3f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = accent.copy(alpha = 0.30f * glow),
+                color = accent.copy(alpha = 0.28f * glow),
                 startAngle = 5f,
                 sweepAngle = 80f,
                 useCenter = false,
@@ -905,46 +953,91 @@ private fun VinylRecord(
             )
         }
 
-        // Decorative tonearm (top right), drawn above the disc.
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = (-6).dp, y = 4.dp)
-                .size(120.dp)
-                .rotate(armAngle)
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val pivot = Offset(size.width * 0.82f, size.height * 0.16f)
-                val needle = Offset(size.width * 0.30f, size.height * 0.78f)
-                // Arm tube.
-                drawLine(
-                    color = Color(0xFFC9A227),
-                    start = pivot,
-                    end = needle,
-                    strokeWidth = 9f,
-                    cap = StrokeCap.Round
+        // Tonearm: pivot base outside the disc at the top right, a
+        // slim cream arm with amber accents, and a small headshell
+        // whose needle touches the outer groove while playing. Drawn
+        // above the disc; no pointer input, so swipes pass through.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.minDimension
+            val pivot = Offset(size.width * 0.92f, size.height * 0.06f)
+            val armLength = w * 0.26f
+            val rad = Math.toRadians(armAngle.toDouble())
+            val dir = Offset(cos(rad).toFloat(), sin(rad).toFloat())
+            val needle = pivot + dir * armLength
+
+            // Soft shadow under the arm.
+            drawLine(
+                color = Color.Black.copy(alpha = 0.35f),
+                start = pivot + Offset(w * 0.006f, w * 0.010f),
+                end = needle + Offset(w * 0.006f, w * 0.010f),
+                strokeWidth = w * 0.017f,
+                cap = StrokeCap.Round
+            )
+            // Counterweight stub behind the pivot.
+            drawLine(
+                color = Color(0xFF3A2A1B),
+                start = pivot,
+                end = pivot - dir * (w * 0.048f),
+                strokeWidth = w * 0.030f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = Color(0xFF241610),
+                radius = w * 0.024f,
+                center = pivot - dir * (w * 0.055f)
+            )
+            // Arm tube: cream with a warm amber core line.
+            drawLine(
+                color = NadaCream,
+                start = pivot,
+                end = needle,
+                strokeWidth = w * 0.017f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = NadaAmber.copy(alpha = 0.85f),
+                start = pivot,
+                end = needle,
+                strokeWidth = w * 0.006f,
+                cap = StrokeCap.Round
+            )
+            // Headshell + cartridge at the needle end, aligned with
+            // the arm and angled slightly inward like a real headshell.
+            rotate(degrees = armAngle + 18f, pivot = needle) {
+                drawRoundRect(
+                    color = Color(0xFF241610),
+                    topLeft = Offset(needle.x - w * 0.012f, needle.y - w * 0.020f),
+                    size = Size(w * 0.058f, w * 0.040f),
+                    cornerRadius = CornerRadius(w * 0.010f)
                 )
-                // Headshell.
-                drawLine(
-                    color = Color(0xFF3A2A1B),
-                    start = needle,
-                    end = Offset(needle.x - 14f, needle.y + 16f),
-                    strokeWidth = 14f,
-                    cap = StrokeCap.Round
+                drawRoundRect(
+                    color = NadaAmber,
+                    topLeft = Offset(needle.x + w * 0.028f, needle.y - w * 0.013f),
+                    size = Size(w * 0.018f, w * 0.026f),
+                    cornerRadius = CornerRadius(w * 0.006f)
                 )
-                // Pivot base.
-                drawCircle(color = Color(0xFF2A1D13), radius = 20f, center = pivot)
-                drawCircle(
-                    color = NadaGold,
-                    radius = 20f,
-                    center = pivot,
-                    style = Stroke(width = 3f)
-                )
-                drawCircle(color = NadaGold, radius = 6f, center = pivot)
             }
+            // Needle point.
+            drawCircle(color = NadaCream, radius = w * 0.007f, center = needle)
+            // Pivot base: dark plinth, amber ring, cream center.
+            drawCircle(color = Color(0xFF241610), radius = w * 0.046f, center = pivot)
+            drawCircle(
+                color = NadaAmber,
+                radius = w * 0.046f,
+                center = pivot,
+                style = Stroke(width = w * 0.007f)
+            )
+            drawCircle(color = Color(0xFF3A2A1B), radius = w * 0.030f, center = pivot)
+            drawCircle(color = NadaCream, radius = w * 0.011f, center = pivot)
         }
     }
 }
+
+/** Tonearm angle (degrees) with the needle on the outer groove. */
+private const val ARM_PLAYING_ANGLE = 150.6f
+
+/** Tonearm angle (degrees) resting clear of the disc while paused. */
+private const val ARM_REST_ANGLE = 98f
 
 /** Large square cover alternative to the vinyl. */
 @Composable

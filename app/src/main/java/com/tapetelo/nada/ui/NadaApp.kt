@@ -182,6 +182,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showMostPlayed by remember { mutableStateOf(false) }
+    var showRecentlyAdded by remember { mutableStateOf(false) }
+    var showSmartMix by remember { mutableStateOf(false) }
     var showTabBarSettings by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
@@ -384,6 +386,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     val genres by viewModel.genres.collectAsState()
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
     val mostPlayed by viewModel.mostPlayed.collectAsState()
+    val recentlyAdded by viewModel.recentlyAdded.collectAsState()
+    val smartMix by viewModel.smartMix.collectAsState()
 
     val bottomBarTabs = remember(settings.bottomBarTabs) {
         settings.bottomBarTabs.toBottomBarTabs()
@@ -400,6 +404,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     fun clearDetails() {
         showHistory = false
         showMostPlayed = false
+        showRecentlyAdded = false
+        showSmartMix = false
         selectedAlbum = null
         selectedArtist = null
         selectedFolderPath = null
@@ -441,10 +447,13 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
     }
     BackHandler(
         enabled = !showNowPlaying && !showTabBarSettings && !showSettings &&
-            !hasDetail && (showHistory || showMostPlayed)
+            !hasDetail && (showHistory || showMostPlayed ||
+                showRecentlyAdded || showSmartMix)
     ) {
         showHistory = false
         showMostPlayed = false
+        showRecentlyAdded = false
+        showSmartMix = false
     }
     // Registered last so it wins while the drawer is open.
     BackHandler(enabled = drawerState.isOpen) { closeDrawer() }
@@ -508,7 +517,8 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
                                         selected = selectedTab == tab &&
                                             !hasDetail && !showSettings &&
                                             !showTabBarSettings &&
-                                            !showHistory && !showMostPlayed,
+                                            !showHistory && !showMostPlayed &&
+                                            !showRecentlyAdded && !showSmartMix,
                                         onClick = { selectTab(tab) },
                                         icon = {
                                             Icon(tab.icon, contentDescription = tab.label)
@@ -565,6 +575,26 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
                             emptyMessage = "Songs you play will show up here, most recent first.",
                             viewModel = viewModel,
                             onBack = { showHistory = false },
+                            onAddToPlaylist = { songForPlaylist = it },
+                            onDeleteSong = ::requestDelete
+                        )
+                        showRecentlyAdded -> QuickListScreen(
+                            title = "Recently added",
+                            songs = recentlyAdded.take(100),
+                            emptyTitle = "No songs yet",
+                            emptyMessage = "Songs you add to this device will show up here, newest first.",
+                            viewModel = viewModel,
+                            onBack = { showRecentlyAdded = false },
+                            onAddToPlaylist = { songForPlaylist = it },
+                            onDeleteSong = ::requestDelete
+                        )
+                        showSmartMix -> QuickListScreen(
+                            title = "Smart mix",
+                            songs = smartMix,
+                            emptyTitle = "Nothing to mix yet",
+                            emptyMessage = "Play and favorite some songs and your smart mix will appear here.",
+                            viewModel = viewModel,
+                            onBack = { showSmartMix = false },
                             onAddToPlaylist = { songForPlaylist = it },
                             onDeleteSong = ::requestDelete
                         )
@@ -648,7 +678,9 @@ fun NadaApp(viewModel: PlayerViewModel, openNowPlayingSignal: Int = 0) {
                                 onMenuClick = ::openDrawer,
                                 onHistoryClick = { showHistory = true },
                                 onFavoritesClick = { selectTab(NadaTab.FAVORITES) },
-                                onMostPlayedClick = { showMostPlayed = true }
+                                onMostPlayedClick = { showMostPlayed = true },
+                                onRecentlyAddedClick = { showRecentlyAdded = true },
+                                onSmartMixClick = { showSmartMix = true }
                             )
                             NadaTab.SONGS -> SongsScreen(
                                 viewModel = viewModel,

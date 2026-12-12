@@ -1,8 +1,10 @@
 package com.tapetelo.nada
 
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.C
@@ -13,10 +15,18 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.tapetelo.nada.audio.SoftBassBoostProcessor
 import com.tapetelo.nada.audio.VisualizerTap
+import com.tapetelo.nada.data.MusicRepository
 import com.tapetelo.nada.data.SettingsRepository
 import com.tapetelo.nada.eq.AudioEffectsManager
 import com.tapetelo.nada.widget.NadaWidgetProvider
@@ -63,11 +73,26 @@ import kotlin.math.sin
  *  - Gapless off (and crossfade off): playback pauses just before
  *    the song ends, waits ~1 s of silence, then starts the next
  *    song. Any user action during the pause wins.
+ *
+ * The media notification carries two extra buttons — Shuffle on the
+ * left, Favorite on the right of Previous / Play-Pause / Next — via
+ * media button preferences + custom session commands, so they work
+ * from the shade and lock screen on every API level. Their icons
+ * mirror the live shuffle / favorite state. The notification is
+ * only shown while music is actually playing (or about to: buffering
+ * with playWhenReady, or the brief gapless-off silence); pausing
+ * removes it and drops the service out of the foreground, while the
+ * queue, mini player, and widget keep working and resuming brings
+ * the notification back.
  */
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var mainPlayer: ExoPlayer? = null
+
+    // Favorite state for the notification heart button.
+    private var favoriteIds: Set<Long> = emptySet()
+    private val musicRepository by lazy { MusicRepository(this) }
     private lateinit var audioAttributes: AudioAttributes
 
     private val serviceScope =
@@ -155,6 +180,8 @@ class PlaybackService : MediaSessionService() {
                 reason: Int
             ) {
                 NadaWidgetProvider.updateFromPlayer(this@PlaybackService, player)
+                // Favorite heart follows the current song.
+                refreshMediaButtons()
                 when {
                     // Gapless-off was armed but the song ended before
                     // the pre-pause landed: insert the silence now,
@@ -202,6 +229,8 @@ class PlaybackService : MediaSessionService() {
             override fun onShuffleModeEnabledChanged(
                 shuffleModeEnabled: Boolean
             ) {
+                // Notification shuffle icon mirrors the state.
+                refreshMediaButtons()
                 if (!suppressFadeListener) cancelCrossfade()
                 if (!suppressGapListener && !gapInProgress) cancelGap()
             }
@@ -253,10 +282,236 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Notification heart state, live from Room (covers toggles
+        // from the app UI as well as from the notification itself).
+        serviceScope.launch {
+            musicRepository.observeFavorites().collect { favorites ->
+                favoriteIds = favorites.map { it.songId }.toSet()
+                refreshMediaButtons()
+            }
+        }
+
+        setMediaNotificationProvider(NadaNotificationProvider(this))
+
         mediaSession = MediaSession.Builder(this, player)
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity)
+            .setCallback(NotificationCallback())
+            .setMediaButtonPreferences(mediaButtonPreferences(player))
             .build()
+    }
+
+    // -------------------------------------------------------------------
+    // Notification buttons: Shuffle (left) + Favorite (right)
+    // -------------------------------------------------------------------
+
+    /**
+     * The two custom notification buttons. Shuffle sits in the
+     * back-secondary slot (left of Previous), Favorite in the
+     * forward-secondary slot (right of Next); the notification
+     * provider below also orders them explicitly for API < 33.
+     */
+    @OptIn(UnstableApi::class)
+    private fun mediaButtonPreferences(
+        player: Player
+    ): ImmutableList<CommandButton> {
+        val shuffleOn = player.shuffleModeEnabled
+        val currentId = player.currentMediaItem?.mediaId?.toLongOrNull()
+        val isFavorite = currentId != null && currentId in favoriteIds
+        val shuffleButton = CommandButton.Builder()
+            .setDisplayName(if (shuffleOn) "Shuffle on" else "Shuffle off")
+            .setIconResId(
+                if (shuffleOn) R.drawable.ic_notification_shuffle_on
+                else R.drawable.ic_notification_shuffle_off
+            )
+            .setSessionCommand(
+                SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
+            )
+            .setSlots(CommandButton.SLOT_BACK_SECONDARY)
+            .build()
+        val favoriteButton = CommandButton.Builder()
+            .setDisplayName(
+                if (isFavorite) "Remove from favorites"
+                else "Add to favorites"
+            )
+            .setIconResId(
+                if (isFavorite) R.drawable.ic_notification_favorite
+                else R.drawable.ic_notification_favorite_border
+            )
+            .setSessionCommand(
+                SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
+            )
+            .setSlots(CommandButton.SLOT_FORWARD_SECONDARY)
+            .build()
+        return ImmutableList.of(shuffleButton, favoriteButton)
+    }
+
+    /** Push fresh shuffle/favorite icons to the notification. */
+    private fun refreshMediaButtons() {
+        val session = mediaSession ?: return
+        val player = mainPlayer ?: return
+        session.setMediaButtonPreferences(mediaButtonPreferences(player))
+    }
+
+    private inner class NotificationCallback : MediaSession.Callback {
+
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            // Authorize the two custom commands for every controller
+            // (app UI, media notification, System UI / lock screen).
+            val sessionCommands =
+                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    .buildUpon()
+                    .add(SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY))
+                    .add(SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY))
+                    .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            val player = mainPlayer
+            when (customCommand.customAction) {
+                ACTION_TOGGLE_SHUFFLE -> {
+                    if (player != null) {
+                        player.shuffleModeEnabled = !player.shuffleModeEnabled
+                        refreshMediaButtons()
+                    }
+                    return Futures.immediateFuture(
+                        SessionResult(SessionResult.RESULT_SUCCESS)
+                    )
+                }
+                ACTION_TOGGLE_FAVORITE -> {
+                    val songId =
+                        player?.currentMediaItem?.mediaId?.toLongOrNull()
+                    if (songId != null) {
+                        val nowFavorite = songId !in favoriteIds
+                        // Optimistic icon update; the Room flow
+                        // confirms the same state right after.
+                        favoriteIds = if (nowFavorite) {
+                            favoriteIds + songId
+                        } else {
+                            favoriteIds - songId
+                        }
+                        refreshMediaButtons()
+                        serviceScope.launch {
+                            if (nowFavorite) {
+                                musicRepository.addFavorite(songId)
+                            } else {
+                                musicRepository.removeFavorite(songId)
+                            }
+                        }
+                    }
+                    return Futures.immediateFuture(
+                        SessionResult(SessionResult.RESULT_SUCCESS)
+                    )
+                }
+            }
+            return super.onCustomCommand(
+                session, controller, customCommand, args
+            )
+        }
+    }
+
+    /**
+     * Notification provider that orders the actions exactly as
+     * Shuffle, Previous, Play/Pause, Next, Favorite (the default
+     * provider appends custom buttons after the transport buttons).
+     * Compact view keeps Previous / Play-Pause / Next. Uses a fixed
+     * notification id so the service can cancel the notification
+     * when playback pauses.
+     */
+    @OptIn(UnstableApi::class)
+    private class NadaNotificationProvider(context: Context) :
+        DefaultMediaNotificationProvider(
+            context,
+            { NOTIFICATION_ID },
+            DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID,
+            DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID
+        ) {
+
+        override fun getMediaButtons(
+            session: MediaSession,
+            playerCommands: Player.Commands,
+            mediaButtonPreferences: ImmutableList<CommandButton>,
+            showPauseButton: Boolean
+        ): ImmutableList<CommandButton> {
+            val standard = super.getMediaButtons(
+                session, playerCommands, mediaButtonPreferences,
+                showPauseButton
+            )
+            val shuffle = mediaButtonPreferences.firstOrNull {
+                it.sessionCommand?.customAction == ACTION_TOGGLE_SHUFFLE
+            }
+            val favorite = mediaButtonPreferences.firstOrNull {
+                it.sessionCommand?.customAction == ACTION_TOGGLE_FAVORITE
+            }
+            val previous = standard.firstOrNull {
+                it.playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS ||
+                    it.playerCommand ==
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+            }
+            val playPause = standard.firstOrNull {
+                it.playerCommand == Player.COMMAND_PLAY_PAUSE
+            }
+            val next = standard.firstOrNull {
+                it.playerCommand == Player.COMMAND_SEEK_TO_NEXT ||
+                    it.playerCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
+            }
+            val ordered = listOfNotNull(
+                shuffle, previous, playPause, next, favorite
+            )
+            if (ordered.isEmpty()) return standard
+            // Compact view: Previous / Play-Pause / Next, in order.
+            var compactIndex = 0
+            for (button in ordered) {
+                if (button === previous || button === playPause ||
+                    button === next
+                ) {
+                    button.extras.putInt(
+                        DefaultMediaNotificationProvider.COMMAND_KEY_COMPACT_VIEW_INDEX,
+                        compactIndex++
+                    )
+                }
+            }
+            return ImmutableList.copyOf(ordered)
+        }
+    }
+
+    /**
+     * Show the media notification only while music is playing (or
+     * about to: buffering with playWhenReady, audio-focus ducking, or
+     * the ~1 s gapless-off silence). When paused / stopped / ended,
+     * remove the notification and leave the foreground; the bound
+     * service, queue, mini player, and widget stay alive, and the
+     * next play brings the notification (and foreground state) back
+     * through the default implementation.
+     */
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean
+    ) {
+        val player = session.player
+        val shouldShow = gapInProgress ||
+            (player.playWhenReady &&
+                player.playbackState != Player.STATE_IDLE &&
+                player.playbackState != Player.STATE_ENDED &&
+                player.mediaItemCount > 0)
+        if (shouldShow) {
+            super.onUpdateNotification(session, startInForegroundRequired)
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            getSystemService(NotificationManager::class.java)
+                ?.cancel(NOTIFICATION_ID)
+        }
     }
 
     // -------------------------------------------------------------------
@@ -496,6 +751,14 @@ class PlaybackService : MediaSessionService() {
 
         /** Silence inserted between songs when gapless is off. */
         private const val GAP_MS = 1_000L
+
+        /** Fixed media-notification id (see NadaNotificationProvider). */
+        private const val NOTIFICATION_ID = 4711
+
+        private const val ACTION_TOGGLE_SHUFFLE =
+            "com.tapetelo.nada.action.TOGGLE_SHUFFLE"
+        private const val ACTION_TOGGLE_FAVORITE =
+            "com.tapetelo.nada.action.TOGGLE_FAVORITE"
 
         private val _audioSessionId = MutableStateFlow(0)
 

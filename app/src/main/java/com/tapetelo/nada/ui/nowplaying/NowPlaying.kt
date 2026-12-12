@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -473,15 +474,13 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                IconButton(onClick = { viewModel.toggleShuffle() }) {
-                    Icon(
-                        Icons.Filled.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (playback.shuffleEnabled)
-                            MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                TransportToggleButton(
+                    active = playback.shuffleEnabled,
+                    icon = Icons.Filled.Shuffle,
+                    contentDescription = if (playback.shuffleEnabled)
+                        "Shuffle on" else "Shuffle off",
+                    onClick = { viewModel.toggleShuffle() }
+                )
                 IconButton(onClick = { viewModel.previous() }) {
                     Icon(
                         Icons.Filled.SkipPrevious,
@@ -511,20 +510,17 @@ fun NowPlayingScreen(
                         modifier = Modifier.size(38.dp)
                     )
                 }
-                IconButton(onClick = { viewModel.cycleRepeat() }) {
-                    Icon(
-                        imageVector = if (playback.repeatMode == Player.REPEAT_MODE_ONE)
-                            Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        contentDescription = when (playback.repeatMode) {
-                            Player.REPEAT_MODE_ONE -> "Repeat one"
-                            Player.REPEAT_MODE_ALL -> "Repeat all"
-                            else -> "Repeat off"
-                        },
-                        tint = if (playback.repeatMode != Player.REPEAT_MODE_OFF)
-                            MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                TransportToggleButton(
+                    active = playback.repeatMode != Player.REPEAT_MODE_OFF,
+                    icon = if (playback.repeatMode == Player.REPEAT_MODE_ONE)
+                        Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                    contentDescription = when (playback.repeatMode) {
+                        Player.REPEAT_MODE_ONE -> "Repeat one"
+                        Player.REPEAT_MODE_ALL -> "Repeat all"
+                        else -> "Repeat off"
+                    },
+                    onClick = { viewModel.cycleRepeat() }
+                )
             }
 
             // Secondary actions
@@ -657,6 +653,48 @@ private fun SlimSeekBar(
                 .background(MaterialTheme.colorScheme.primary)
                 .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
         )
+    }
+}
+
+/**
+ * Shuffle / repeat toggle. Per the user's feedback there is no
+ * filled circle: the active state is just a strong amber/burnt-
+ * orange icon (the theme primary, high contrast on both the warm
+ * cream Light theme and Dark) plus a small dot underneath; the
+ * inactive state stays muted but readable. Repeat-one keeps its
+ * "1" glyph, so all three repeat states stay distinguishable.
+ */
+@Composable
+private fun TransportToggleButton(
+    active: Boolean,
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(52.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+                    .copy(alpha = 0.65f),
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary
+                        else Color.Transparent
+                    )
+            )
+        }
     }
 }
 

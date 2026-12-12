@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -98,6 +99,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val recentlyAdded by viewModel.recentlyAdded.collectAsState()
+    val smartMix by viewModel.smartMix.collectAsState()
     val allSongs by viewModel.allSongs.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
@@ -185,20 +187,125 @@ fun HomeScreen(
                 )
             }
         } else {
+            // Recently added as a horizontal preview rail.
             item { SectionHeader(title = "Recently added") }
-            items(recentlyAdded.take(30), key = { it.id }) { song ->
-                SongRow(
-                    song = song,
-                    isFavorite = song.id in favoriteIds,
-                    isCurrent = song.id == playback.currentSongId,
-                    onClick = { onSongClick(song, recentlyAdded) },
-                    onToggleFavorite = { viewModel.toggleFavorite(song.id) },
-                    onPlayNext = { viewModel.playNext(song) },
-                    onAddToPlaylist = { onAddToPlaylist(song) },
-                    onDelete = { onDeleteSong(song) }
+            item {
+                SongRail(
+                    songs = recentlyAdded.take(30),
+                    favoriteIds = favoriteIds,
+                    currentSongId = playback.currentSongId,
+                    onSongClick = { song ->
+                        onSongClick(song, recentlyAdded.take(30))
+                    }
                 )
             }
+
+            // Smart mix below it, also horizontal: favorites + most
+            // played + recently played + random, refreshed daily.
+            if (smartMix.isNotEmpty()) {
+                item { SectionHeader(title = "Smart mix") }
+                item {
+                    SongRail(
+                        songs = smartMix,
+                        favoriteIds = favoriteIds,
+                        currentSongId = playback.currentSongId,
+                        onSongClick = { song -> onSongClick(song, smartMix) }
+                    )
+                }
+            }
         }
+    }
+}
+
+/**
+ * Horizontal preview rail of song cards (Recently added / Smart mix
+ * on Home): cover (or the warm ♪ default art), title, artist.
+ * Tapping a card plays it with the rail as the queue.
+ */
+@Composable
+private fun SongRail(
+    songs: List<Song>,
+    favoriteIds: Set<Long>,
+    currentSongId: Long?,
+    onSongClick: (Song) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(vertical = 2.dp)
+    ) {
+        items(songs, key = { it.id }) { song ->
+            SongRailCard(
+                song = song,
+                isFavorite = song.id in favoriteIds,
+                isCurrent = song.id == currentSongId,
+                onClick = { onSongClick(song) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SongRailCard(
+    song: Song,
+    isFavorite: Boolean,
+    isCurrent: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(132.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (isCurrent)
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                else Color.Transparent
+            )
+            .clickable { onClick() }
+            .padding(6.dp)
+    ) {
+        Box {
+            SongCover(
+                song = song,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f),
+                cornerRadius = 12.dp
+            )
+            if (isFavorite) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = "Favorite",
+                        tint = Color(0xFFFFC7D6),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = song.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = song.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import kotlin.random.Random
 
 /** Snapshot of playback state mirrored from the MediaController. */
 data class PlaybackState(
@@ -351,6 +353,45 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         combine(_allSongs, history) { songs, hist ->
             hist.sortedByDescending { it.playCount }
                 .mapNotNull { entry -> songs.firstOrNull { it.id == entry.songId } }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * "Smart mix" for Home: a fresh-feeling blend of favorites, most
+     * played, recently played, and random library songs — no
+     * duplicates, at most 30 songs. The shuffle uses a daily seed,
+     * so the mix is stable within a day and changes tomorrow.
+     * Favorites / most / recent are guaranteed a share of the slots
+     * before random library songs fill the rest.
+     */
+    val smartMix: StateFlow<List<Song>> =
+        combine(_allSongs, favoriteIds, history) { songs, favIds, hist ->
+            if (songs.isEmpty()) {
+                emptyList()
+            } else {
+                val rng = Random(LocalDate.now().toEpochDay())
+                val byId = songs.associateBy { it.id }
+                val picked = LinkedHashMap<Long, Song>()
+                fun add(candidates: List<Song>, limit: Int) {
+                    var added = 0
+                    for (song in candidates) {
+                        if (added >= limit || picked.size >= 30) break
+                        if (picked.putIfAbsent(song.id, song) == null) added++
+                    }
+                }
+                add(songs.filter { it.id in favIds }.shuffled(rng), 10)
+                add(
+                    hist.sortedByDescending { it.playCount }
+                        .mapNotNull { byId[it.songId] },
+                    10
+                )
+                add(
+                    hist.sortedByDescending { it.lastPlayedAt }
+                        .mapNotNull { byId[it.songId] },
+                    10
+                )
+                add(songs.shuffled(rng), 30)
+                picked.values.shuffled(rng)
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun playCountOf(songId: Long): Int =
